@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    LOGBACK CONFIGURATION — api-gateway
+    =====================================
+    Two profiles:
+      local   → human-readable console output (easier to read during dev)
+      default → JSON output (for Docker / Loki / CloudWatch log ingestion)
+
+    Every JSON log line includes MDC fields: traceId, tenantId, userId.
+    These are populated by RequestLoggingFilter.java on every request.
+    This lets you grep all service logs by traceId to follow one request
+    across all microservices — critical for debugging in production.
+-->
+<configuration>
+
+    <!-- ── Local development: human-readable ─────────────────────────────── -->
+    <springProfile name="local">
+        <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder>
+                <pattern>%d{HH:mm:ss.SSS} %highlight(%-5level) [%cyan(%logger{30})] %msg%n</pattern>
+            </encoder>
+        </appender>
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+        </root>
+    </springProfile>
+
+    <!-- ── All other profiles (docker, prod): structured JSON ────────────── -->
+    <springProfile name="!local">
+        <appender name="JSON_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+                <!-- Include MDC keys set by RequestLoggingFilter -->
+                <includeMdcKeyName>traceId</includeMdcKeyName>
+                <includeMdcKeyName>tenantId</includeMdcKeyName>
+                <includeMdcKeyName>userId</includeMdcKeyName>
+                <!-- Tag every log line with the service name for Loki label -->
+                <customFields>{"service":"api-gateway"}</customFields>
+                <fieldNames>
+                    <timestamp>timestamp</timestamp>
+                    <message>message</message>
+                    <levelValue>[ignore]</levelValue>
+                </fieldNames>
+            </encoder>
+        </appender>
+        <root level="INFO">
+            <appender-ref ref="JSON_CONSOLE"/>
+        </root>
+    </springProfile>
+
+</configuration>

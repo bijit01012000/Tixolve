@@ -1,0 +1,225 @@
+###############################################################################
+# TIXOLVE — Local Development Docker Compose
+###############################################################################
+#
+# PHASE ROLLOUT: Uncomment service blocks as each phase is completed.
+#   Phase 1 (current): postgres, redis, keycloak, auth-service, api-gateway
+#   Phase 2:           ticket-service
+#   Phase 4:           knowledge-service
+#   Phase 5:           chat-service, ollama
+#   Phase 6:           notification-service, kafka, zookeeper
+#
+# USAGE:
+#   docker-compose up -d                          → start Phase 1 services
+#   docker-compose up -d --build auth-service     → rebuild one service
+#   docker-compose logs -f api-gateway            → tail logs for one service
+#
+# INTERVIEW NOTE: In production, each service would have its own dedicated
+# database instance (separate RDS). Here we share one Postgres container with
+# separate databases/schemas to save cost — the init script creates them all.
+# This is explicitly called out as a dev-only shortcut.
+###############################################################################
+
+version: "3.9"
+
+# All services communicate over this isolated bridge network.
+# Services reference each other by service name (e.g., "postgres", "keycloak").
+networks:
+  tixolve-network:
+    driver: bridge
+
+volumes:
+  postgres-data:    # Persists DB data across container restarts
+  redis-data:
+  keycloak-data:
+
+services:
+
+  # ===========================================================================
+  # POSTGRES — Shared DB instance for local dev
+  # In production: separate RDS instances per service with separate credentials
+  # ===========================================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: tixolve-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tixolve
+      POSTGRES_PASSWORD: tixolve_secret
+      POSTGRES_DB: postgres          # default DB; init script creates the rest
+    ports:
+      - "5432:5432"                  # Exposed for local DB clients (DBeaver, etc.)
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./scripts/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tixolve"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - tixolve-network
+
+  # ===========================================================================
+  # REDIS — Used by api-gateway for sliding-window rate limiting
+  # ===========================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: tixolve-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes    # AOF persistence
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - tixolve-network
+
+  # ===========================================================================
+  # KEYCLOAK — Identity Provider (IdP)
+  #
+  # Runs in dev mode (no HTTPS required, fast startup).
+  # On first start, imports tixolve realm from realm-export.json.
+  # Admin UI: http://localhost:8180 (admin / admin)
+  #
+  # INTERVIEW NOTE: Self-hosted Keycloak for portfolio — no SaaS cost.
+  # Production choice would be AWS Cognito or Auth0 (managed, no ops burden).
+  # ===========================================================================
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0.5
+    container_name: tixolve-keycloak
+    restart: unless-stopped
+    command: start-dev --import-realm
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak_db
+      KC_DB_USERNAME: tixolve
+      KC_DB_PASSWORD: tixolve_secret
+      KC_HTTP_PORT: 8080
+      KC_HOSTNAME_STRICT: "false"
+      KC_HOSTNAME_STRICT_HTTPS: "false"
+      KC_LOG_LEVEL: INFO
+    ports:
+      - "8180:8080"                  # External 8180 → internal 8080
+    volumes:
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/tixolve-realm.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/8080; echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; cat <&3 | grep -q '200 OK'"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 60s              # Keycloak takes time on first start (DB migration)
+    networks:
+      - tixolve-network
+
+  # ===========================================================================
+  # AUTH-SERVICE — App-level user/tenant metadata on top of Keycloak
+  # Port: 8081
+  # ===========================================================================
+  auth-service:
+    build:
+      context: ./auth-service
+      dockerfile: Dockerfile
+    container_name: tixolve-auth-service
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SERVER_PORT: 8081
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/auth_db
+      SPRING_DATASOURCE_USERNAME: tixolve
+      SPRING_DATASOURCE_PASSWORD: tixolve_secret
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8081/actuator/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - tixolve-network
+
+  # ===========================================================================
+  # API-GATEWAY — Single entry point; JWT validation, routing, rate limiting
+  # Port: 8080 (the only port clients should call directly)
+  # ===========================================================================
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: tixolve-api-gateway
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SERVER_PORT: 8080
+      KEYCLOAK_URL: http://keycloak:8080
+      AUTH_SERVICE_URL: http://auth-service:8081
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      # Future services (uncomment as built):
+      # TICKET_SERVICE_URL: http://ticket-service:8082
+      # KNOWLEDGE_SERVICE_URL: http://knowledge-service:8083
+      # CHAT_SERVICE_URL: http://chat-service:8084
+    ports:
+      - "8080:8080"                  # The ONE public port — all traffic enters here
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/actuator/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - tixolve-network
+
+  # ===========================================================================
+  # FUTURE SERVICES — Uncomment as phases complete
+  # ===========================================================================
+
+  # Phase 2: ticket-service
+  # ticket-service:
+  #   build:
+  #     context: ./ticket-service
+  #     dockerfile: Dockerfile
+  #   environment:
+  #     SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket_db
+  #   ...
+
+  # Phase 4: knowledge-service
+  # knowledge-service:
+  #   build:
+  #     context: ./knowledge-service
+  #     dockerfile: Dockerfile
+  #   environment:
+  #     SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/knowledge_db
+  #   ...
+
+  # Phase 5: ollama (local LLM — zero API cost for dev)
+  # ollama:
+  #   image: ollama/ollama:latest
+  #   volumes:
+  #     - ollama-data:/root/.ollama
+  #   ports:
+  #     - "11434:11434"
+  #   ...

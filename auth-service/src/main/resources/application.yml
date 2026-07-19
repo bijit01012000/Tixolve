@@ -1,0 +1,101 @@
+###############################################################################
+# AUTH-SERVICE — Application Configuration
+###############################################################################
+
+spring:
+  application:
+    name: auth-service
+
+  # ---------------------------------------------------------------------------
+  # DATABASE
+  # Flyway runs automatically on startup and applies any pending migrations from
+  # src/main/resources/db/migration/ in version order.
+  # ---------------------------------------------------------------------------
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/auth_db}
+    username: ${SPRING_DATASOURCE_USERNAME:tixolve}
+    password: ${SPRING_DATASOURCE_PASSWORD:tixolve_secret}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      # Connection pool sizing — right-size for expected load
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 30000      # 30s — fail fast if DB is unreachable
+      idle-timeout: 600000           # 10 min — release idle connections
+      max-lifetime: 1800000          # 30 min — recycle connections before DB resets them
+      pool-name: AuthServiceHikariCP
+
+  jpa:
+    hibernate:
+      # NEVER use 'update' or 'create-drop' in production — Flyway owns the schema
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+        default_schema: public
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false       # Fail if DB is not clean (expected state)
+    validate-on-migrate: true
+
+# ---------------------------------------------------------------------------
+# SERVER
+# ---------------------------------------------------------------------------
+server:
+  port: ${SERVER_PORT:8081}
+  # Graceful shutdown — wait for in-flight requests before stopping
+  shutdown: graceful
+
+# ---------------------------------------------------------------------------
+# OPENAPI / SWAGGER UI
+# Accessible at: http://localhost:8081/swagger-ui.html
+# ---------------------------------------------------------------------------
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+
+# ---------------------------------------------------------------------------
+# ACTUATOR
+# ---------------------------------------------------------------------------
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+# ---------------------------------------------------------------------------
+# LOGGING
+# ---------------------------------------------------------------------------
+logging:
+  level:
+    root: INFO
+    com.tixolve: DEBUG
+    org.springframework.security: INFO
+    org.flywaydb: INFO
+
+---
+# Local profile (outside Docker) — more verbose, human-readable logs
+spring:
+  config:
+    activate:
+      on-profile: local
+logging:
+  level:
+    org.springframework.security: DEBUG
+    org.hibernate.SQL: DEBUG

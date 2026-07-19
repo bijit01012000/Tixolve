@@ -1,0 +1,163 @@
+{
+  "realm": "tixolve",
+  "displayName": "Tixolve",
+  "displayNameHtml": "<strong>Tixolve</strong>",
+  "enabled": true,
+
+  "COMMENT_token_settings": "Access token: 5 min (short-lived, in-memory). Refresh token: 10 hours.",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "refreshTokenMaxReuse": 0,
+  "revokeRefreshToken": true,
+
+  "loginWithEmailAllowed": true,
+  "registrationAllowed": false,
+  "resetPasswordAllowed": true,
+  "rememberMe": false,
+  "verifyEmail": false,
+  "bruteForceProtected": true,
+
+  "COMMENT_clients": "tixolve-spa is the React frontend. Public client (no secret) + PKCE required.",
+  "clients": [
+    {
+      "clientId": "tixolve-spa",
+      "name": "Tixolve SPA",
+      "description": "React + TypeScript frontend — public client using PKCE",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*##http://localhost:3000/*"
+      },
+      "redirectUris": [
+        "http://localhost:5173/*",
+        "http://localhost:3000/*",
+        "http://localhost:8080/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173",
+        "http://localhost:3000",
+        "http://localhost:8080"
+      ],
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "COMMENT": "Maps the user's tenant_id attribute into the JWT as a claim",
+          "name": "tenant-id-mapper",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "userinfo.token.claim": "true",
+            "user.attribute": "tenant_id",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "tenant_id",
+            "jsonType.label": "String"
+          }
+        },
+        {
+          "COMMENT": "Maps Keycloak realm roles into the JWT under realm_access.roles",
+          "name": "realm-roles-mapper",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "userinfo.token.claim": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "realm_access.roles",
+            "jsonType.label": "String",
+            "multivalued": "true"
+          }
+        }
+      ]
+    }
+  ],
+
+  "COMMENT_roles": "Three application roles. ROLE_ prefix follows Spring Security convention.",
+  "roles": {
+    "realm": [
+      {
+        "name": "ROLE_USER",
+        "description": "Standard user — can chat and create tickets"
+      },
+      {
+        "name": "ROLE_AGENT",
+        "description": "Support agent — can manage and resolve tickets"
+      },
+      {
+        "name": "ROLE_ADMIN",
+        "description": "Administrator — full access including knowledge base management"
+      }
+    ]
+  },
+
+  "defaultRoles": ["ROLE_USER"],
+
+  "COMMENT_users": "Seed users for local development and testing. NOT for production.",
+  "users": [
+    {
+      "username": "admin@tixolve.local",
+      "email": "admin@tixolve.local",
+      "firstName": "Admin",
+      "lastName": "User",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Admin@123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["ROLE_ADMIN"],
+      "attributes": {
+        "tenant_id": ["tenant-default"]
+      }
+    },
+    {
+      "username": "agent@tixolve.local",
+      "email": "agent@tixolve.local",
+      "firstName": "Support",
+      "lastName": "Agent",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Agent@123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["ROLE_AGENT"],
+      "attributes": {
+        "tenant_id": ["tenant-default"]
+      }
+    },
+    {
+      "username": "user@tixolve.local",
+      "email": "user@tixolve.local",
+      "firstName": "Test",
+      "lastName": "User",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "User@123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["ROLE_USER"],
+      "attributes": {
+        "tenant_id": ["tenant-default"]
+      }
+    }
+  ]
+}

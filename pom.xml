@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!--
+        ROOT PARENT POM — Tixolve Platform
+        ====================================
+        All microservices inherit from this POM. It:
+          1. Sets the Spring Boot parent (which brings in the dependency BOM)
+          2. Locks shared dependency versions in one place
+          3. Configures common plugins (compiler, surefire) once
+
+        INTERVIEW NOTE: Using a single parent POM for a monorepo keeps versions
+        consistent across services. In a polyrepo setup each service would manage
+        its own versions — a trade-off between consistency and autonomy.
+    -->
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.3.6</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.tixolve</groupId>
+    <artifactId>tixolve-platform</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+    <name>Tixolve Platform</name>
+    <description>AI-powered enterprise knowledge assistant and support ticketing platform</description>
+
+    <!-- Add each service here as it is built -->
+    <modules>
+        <module>api-gateway</module>
+        <module>auth-service</module>
+        <!-- Phase 2: <module>ticket-service</module> -->
+        <!-- Phase 4: <module>knowledge-service</module> -->
+        <!-- Phase 5: <module>chat-service</module> -->
+        <!-- Phase 6: <module>notification-service</module> -->
+    </modules>
+
+    <properties>
+        <java.version>21</java.version>
+        <spring-cloud.version>2023.0.3</spring-cloud.version>
+        <!-- Third-party versions locked here — single place to upgrade -->
+        <springdoc.version>2.6.0</springdoc.version>
+        <logstash-encoder.version>7.4</logstash-encoder.version>
+        <testcontainers.version>1.20.3</testcontainers.version>
+    </properties>
+
+    <!--
+        DEPENDENCY MANAGEMENT — BOM imports
+        Child modules declare dependencies WITHOUT versions; they are resolved here.
+        This is the Maven BOM (Bill of Materials) pattern.
+    -->
+    <dependencyManagement>
+        <dependencies>
+            <!-- Spring Cloud BOM: manages versions of Gateway, LoadBalancer, etc. -->
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <!-- Testcontainers BOM: managed versions for all testcontainers modules -->
+            <dependency>
+                <groupId>org.testcontainers</groupId>
+                <artifactId>testcontainers-bom</artifactId>
+                <version>${testcontainers.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <!-- OpenAPI / Swagger UI for Spring Boot 3 -->
+            <dependency>
+                <groupId>org.springdoc</groupId>
+                <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+                <version>${springdoc.version}</version>
+            </dependency>
+
+            <!-- Structured JSON logging — used by all services for Loki ingestion -->
+            <dependency>
+                <groupId>net.logstash.logback</groupId>
+                <artifactId>logstash-logback-encoder</artifactId>
+                <version>${logstash-encoder.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <!-- Dependencies inherited by ALL child modules -->
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-maven-plugin</artifactId>
+                    <configuration>
+                        <!-- Exclude Lombok from the fat JAR (compile-only) -->
+                        <excludes>
+                            <exclude>
+                                <groupId>org.projectlombok</groupId>
+                                <artifactId>lombok</artifactId>
+                            </exclude>
+                        </excludes>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <configuration>
+                        <source>21</source>
+                        <target>21</target>
+                        <!-- Enable preview features if needed in the future -->
+                        <!-- <compilerArgs><arg>--enable-preview</arg></compilerArgs> -->
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
+</project>

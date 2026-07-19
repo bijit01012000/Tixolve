@@ -1,0 +1,174 @@
+###############################################################################
+# API-GATEWAY — Application Configuration
+#
+# Environment variable pattern: ${ENV_VAR:default_value}
+#   - default_value is used for local development (running outside Docker)
+#   - Docker Compose overrides via environment: block in docker-compose.yml
+###############################################################################
+
+spring:
+  application:
+    name: api-gateway
+
+  # ---------------------------------------------------------------------------
+  # JWT VALIDATION
+  # Spring Security auto-configures a ReactiveJwtDecoder that:
+  #   1. Fetches public keys from the JWKS URI on startup (and caches them)
+  #   2. Validates every incoming JWT: signature, expiry, issuer
+  #   3. Rotates keys automatically if Keycloak rotates them
+  #
+  # INTERVIEW NOTE: We validate at the gateway only. Downstream services trust
+  # X-User-Id / X-Tenant-Id headers injected by the gateway. This avoids N
+  # redundant JWKS calls per request (one per service).
+  # ---------------------------------------------------------------------------
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/tixolve/protocol/openid-connect/certs
+          issuer-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/tixolve
+
+  # ---------------------------------------------------------------------------
+  # REDIS — Rate limiter backend
+  # ---------------------------------------------------------------------------
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2000ms
+      lettuce:
+        pool:
+          max-active: 8
+          min-idle: 2
+
+  # ---------------------------------------------------------------------------
+  # SPRING CLOUD GATEWAY ROUTES
+  #
+  # Pattern: /api/{service}/** → {service-url}/**
+  #   StripPrefix=2 strips the first two path segments (/api/{service})
+  #   so downstream services see their paths without the /api/{service} prefix.
+  #
+  #   External: GET /api/auth/users/me
+  #   Internal: GET /users/me  (auth-service @GetMapping("/users/me"))
+  #
+  # Rate Limiter: Per-user sliding window. Key resolver uses JWT subject (user ID).
+  # ---------------------------------------------------------------------------
+  cloud:
+    gateway:
+      # CORS — handled here once, NOT in each downstream service
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowed-origins:
+              - "http://localhost:5173"   # Vite dev server
+              - "http://localhost:3000"   # Alternative frontend port
+            allowed-methods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+            allowed-headers: "*"
+            allow-credentials: true
+            max-age: 3600
+
+      # Remove duplicate CORS headers that can appear from gateway + service
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
+
+      routes:
+
+        # ── auth-service ──────────────────────────────────────────────────────
+        - id: auth-service
+          uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/api/auth/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20    # tokens added per second
+                redis-rate-limiter.burstCapacity: 40    # max burst
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userKeyResolver}"
+
+        # ── ticket-service (Phase 2) ──────────────────────────────────────────
+        # - id: ticket-service
+        #   uri: ${TICKET_SERVICE_URL:http://localhost:8082}
+        #   predicates:
+        #     - Path=/api/tickets/**
+        #   filters:
+        #     - StripPrefix=2
+
+        # ── knowledge-service (Phase 4) ───────────────────────────────────────
+        # - id: knowledge-service
+        #   uri: ${KNOWLEDGE_SERVICE_URL:http://localhost:8083}
+        #   predicates:
+        #     - Path=/api/knowledge/**
+        #   filters:
+        #     - StripPrefix=2
+
+        # ── chat-service (Phase 5) ────────────────────────────────────────────
+        # - id: chat-service
+        #   uri: ${CHAT_SERVICE_URL:http://localhost:8084}
+        #   predicates:
+        #     - Path=/api/chat/**
+        #   filters:
+        #     - StripPrefix=2
+
+        # ── notification-service (Phase 6) ────────────────────────────────────
+        # - id: notification-service
+        #   uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
+        #   predicates:
+        #     - Path=/api/notifications/**
+        #   filters:
+        #     - StripPrefix=2
+
+# ---------------------------------------------------------------------------
+# SERVER
+# ---------------------------------------------------------------------------
+server:
+  port: ${PORT:8080}
+
+# ---------------------------------------------------------------------------
+# ACTUATOR — Health + Prometheus metrics
+# /actuator/health → used by Docker Compose healthcheck + load balancer
+# /actuator/prometheus → scraped by Prometheus every 15s
+# ---------------------------------------------------------------------------
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+      probes:
+        enabled: true      # Enables /actuator/health/liveness + /actuator/health/readiness
+  metrics:
+    tags:
+      application: ${spring.application.name}   # Label on every Prometheus metric
+
+# ---------------------------------------------------------------------------
+# LOGGING — Structured JSON when not running locally
+# See logback-spring.xml for the full config
+# ---------------------------------------------------------------------------
+logging:
+  level:
+    root: INFO
+    com.tixolve: DEBUG
+    org.springframework.cloud.gateway: INFO
+    org.springframework.security: INFO
+
+---
+# Local profile — activate with: --spring.profiles.active=local
+# Differences from default: human-readable logs, more verbose gateway logging
+spring:
+  config:
+    activate:
+      on-profile: local
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    org.springframework.security.oauth2: DEBUG
