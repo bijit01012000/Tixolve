@@ -38,4 +38,11 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres <<-EOSQL
 
 EOSQL
 
-echo ">>> All databases created successfully."
+# Enable pgvector extension in knowledge_db.
+# Must be done as a separate connection to that database.
+# The extension binary is pre-installed in the pgvector/pgvector:pg16-alpine image.
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname knowledge_db <<-EOSQL
+    CREATE EXTENSION IF NOT EXISTS vector;
+EOSQL
+
+echo ">>> All databases created and pgvector extension enabled in knowledge_db."

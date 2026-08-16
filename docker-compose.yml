@@ -30,6 +30,8 @@ volumes:
   postgres-data:    # Persists DB data across container restarts
   redis-data:
   keycloak-data:
+  minio-data:       # Local S3-compatible object storage (Phase 4)
+  ollama-data:      # Ollama model weights cache (Phase 4/5)
 
 services:
 
@@ -233,3 +235,126 @@ services:
       start_period: 30s
     networks:
       - tixolve-network
+
+  # ===========================================================================
+  # MINIO — Local S3-compatible object storage (Phase 4)
+  #
+  # AWS SDK v2 in knowledge-service points to this endpoint locally.
+  # The same code runs against real S3 in production via a different
+  # endpoint config — zero code changes, only SPRING_PROFILES_ACTIVE changes.
+  #
+  # INTERVIEW NOTE: MinIO is S3-API-compatible, so the AWS SDK works
+  # unchanged. We just override the endpoint URL and disable path-style
+  # addressing to match MinIO's virtual-host style.
+  #
+  # Console: http://localhost:9001  (admin / admin_secret)
+  # ===========================================================================
+  minio:
+    image: minio/minio:latest
+    container_name: tixolve-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER:     admin
+      MINIO_ROOT_PASSWORD: admin_secret
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # Web console
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - tixolve-network
+
+  # ===========================================================================
+  # MINIO INIT — Creates the documents bucket on first start
+  # Runs once, exits immediately after bucket creation.
+  # ===========================================================================
+  minio-init:
+    image: minio/mc:latest
+    container_name: tixolve-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+        mc alias set local http://minio:9000 admin admin_secret;
+        mc mb --ignore-existing local/tixolve-documents;
+        echo 'Bucket tixolve-documents ready.';
+      "
+    networks:
+      - tixolve-network
+
+  # ===========================================================================
+  # OLLAMA — Local LLM inference server (Phase 4: embeddings, Phase 5: chat)
+  #
+  # INTERVIEW NOTE: Ollama is the dev/test LLM. Zero API cost, works offline.
+  # Spring AI's EmbeddingModel/ChatModel abstractions mean the same code
+  # runs against Claude in production via a profile swap — no code changes.
+  #
+  # On first start, run:
+  #   docker exec tixolve-ollama ollama pull nomic-embed-text
+  #   docker exec tixolve-ollama ollama pull llama3.2  (Phase 5, for chat)
+  # ===========================================================================
+  ollama:
+    image: ollama/ollama:latest
+    container_name: tixolve-ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list > /dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - tixolve-network
+
+  # ===========================================================================
+  # KNOWLEDGE-SERVICE — Phase 4
+  # Port: 8083
+  # ===========================================================================
+  knowledge-service:
+    build:
+      context: .
+      dockerfile: knowledge-service/Dockerfile
+    container_name: tixolve-knowledge-service
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SERVER_PORT: 8083
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/knowledge_db
+      SPRING_DATASOURCE_USERNAME: tixolve
+      SPRING_DATASOURCE_PASSWORD: tixolve_secret
+      S3_ENDPOINT: http://minio:9000
+      S3_BUCKET: tixolve-documents
+      S3_ACCESS_KEY: admin
+      S3_SECRET_KEY: admin_secret
+      S3_REGION: us-east-1
+      OLLAMA_BASE_URL: http://ollama:11434
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m"
+    ports:
+      - "8083:8083"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8083/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 40s
+    networks:
+      - tixolve-network
+

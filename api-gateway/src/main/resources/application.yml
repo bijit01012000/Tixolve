@@ -107,13 +107,19 @@ spring:
                 redis-rate-limiter.requestedTokens: 1
                 key-resolver: "#{@userKeyResolver}"
 
-        # ── knowledge-service (Phase 4) ───────────────────────────────────────
-        # - id: knowledge-service
-        #   uri: ${KNOWLEDGE_SERVICE_URL:http://localhost:8083}
-        #   predicates:
-        #     - Path=/api/knowledge/**
-        #   filters:
-        #     - StripPrefix=2
+        # ── knowledge-service ─────────────────────────────────────────────────
+        - id: knowledge-service
+          uri: ${KNOWLEDGE_SERVICE_URL:http://localhost:8083}
+          predicates:
+            - Path=/api/knowledge/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 10
+                redis-rate-limiter.burstCapacity: 20
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userKeyResolver}"
 
         # ── chat-service (Phase 5) ────────────────────────────────────────────
         # - id: chat-service
