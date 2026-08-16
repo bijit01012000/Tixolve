@@ -1,7 +1,42 @@
 {
   "permissions": {
     "allow": [
-      "Bash(chmod +x:*)"
+      "Bash(chmod +x:*)",
+      "Bash(docker exec *)",
+      "Bash(echo \"EXIT_CODE: $?\")",
+      "Bash(echo \"curl exit: $?\")",
+      "Bash(echo \"wget exit: $?\")",
+      "Bash(npm create *)",
+      "Bash(npm install *)",
+      "Bash(npx tailwindcss *)",
+      "Bash(npm run *)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:5173/)",
+      "Bash(mvn compile *)",
+      "Bash(java -version)",
+      "Bash(export MVN=/Users/bijitsahu/.m2/wrapper/dists/apache-maven-3.9.11/a2d47e15/bin/mvn)",
+      "Bash(/Users/bijitsahu/.m2/wrapper/dists/apache-maven-3.9.11/a2d47e15/bin/mvn compile *)",
+      "Bash(docker compose *)",
+      "Bash(/Users/bijitsahu/.m2/wrapper/dists/apache-maven-3.9.11/a2d47e15/bin/mvn package *)",
+      "Bash(grep -v \"^$\")",
+      "Bash(curl -s http://localhost:8083/actuator/health)",
+      "Bash(python3 -m json.tool)",
+      "Bash(curl -s http://localhost:8083/v3/api-docs)",
+      "Bash(python3 -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\('Paths:', list\\(d['paths'].keys\\(\\)\\)\\)\")",
+      "Bash(python3 -c *)",
+      "Bash(curl -s http://localhost:8083/documents/34813d37-2b37-44ca-aca8-22011ce722a4 -H 'X-User-Id: user-admin-001' -H 'X-Tenant-Id: tenant-demo' -H 'X-User-Role: ROLE_ADMIN')",
+      "Bash(curl -s -X POST http://localhost:8083/search -H 'Content-Type: application/json' -H 'X-User-Id: user-001' -H 'X-Tenant-Id: tenant-demo' -H 'X-User-Role: ROLE_USER' -d '{\"query\": \"RAG pipeline test document\", \"topK\": 3}')",
+      "Bash(grep -v \"WARNING\\\\|^$\")",
+      "Bash(curl -s -X POST http://localhost:8084/conversations/e2104e27-f960-4b07-bd51-52416fcab063/messages -H 'Content-Type: application/json' -H 'X-Tenant-Id: tenant-demo' -H 'X-User-Id: user-001' -H 'X-User-Role: ROLE_USER' -d '{\"content\":\"What is RAG and how does this system use it?\"}' --max-time 90)",
+      "Bash(curl *)",
+      "Bash(docker stats *)",
+      "Bash(sysctl hw.memsize)",
+      "Bash(awk '{print $2/1024/1024/1024 \" GB\"}')",
+      "Bash(docker stop *)",
+      "Bash(echo \"EXIT:$?\")",
+      "Bash(docker run *)",
+      "Bash(open -a Docker)",
+      "Bash(docker volume *)",
+      "Bash(echo \"EXIT CODE: $?\")"
     ]
   }
 }

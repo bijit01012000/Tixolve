@@ -1,0 +1,10 @@
+# Environment / secrets
+.env
+
+# Build output (committed for Docker cache — remove if unneeded)
+**/target/
+
+# IDE
+.idea/
+*.iml
+.DS_Store
