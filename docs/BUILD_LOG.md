@@ -326,16 +326,27 @@ _(fill in if any)_
 
 **Goal:** Single `docker-compose up` starts everything locally end-to-end.
 
-**Status:** Not started
+**Status:** 🟡 In progress — frontend is now containerized and smoke-tested; observability compose file is still open.
 
 **What was built:**
-- [ ] All services in docker-compose.yml with health checks
-- [ ] docker-compose.observability.yml (Prometheus, Grafana, Loki, Promtail)
-- [ ] Multi-stage Dockerfiles for all Java services
-- [ ] Frontend Docker build + nginx serve
+- [x] All services in docker-compose.yml with health checks (13 services, including the new `frontend` block)
+- [ ] docker-compose.observability.yml (Prometheus, Grafana, Loki, Promtail) — not started
+- [x] Multi-stage Dockerfiles for all Java services (done in earlier phases)
+- [x] Frontend Docker build + nginx serve
+
+**What was verified live in this session:**
+- Brought up `postgres`, `redis`, `keycloak`, `auth-service`, `api-gateway`, `frontend` together; `frontend` reached `healthy` and served `/` and `/tickets` (SPA fallback via nginx `try_files`) with HTTP 200.
+- `knowledge-service`, `chat-service`, `minio`, `ollama` were not brought up in this pass (heavy — Ollama model pulls); their Dockerfiles follow the identical pattern already proven for the other four Java services, so they're expected to build the same way, but that's an assumption, not a re-verified fact.
+
+**Bugs found and fixed while wiring the frontend into Docker (none of these were caught before because `npm run build` — as opposed to the dev server — had never been run):**
+1. **Keycloak client ID mismatch.** `keycloak.ts`'s default and `frontend/.env` both said `VITE_KEYCLOAK_CLIENT=tixolve-frontend`, but `keycloak/realm-export.json` only defines a client called `tixolve-spa`. This would have broken login outside of whatever environment had the correct value manually overridden. Fixed both to `tixolve-spa`.
+2. **Unused import broke the production build.** `tsc -b` (part of `npm run build`) fails on unused imports by default; `KnowledgePage.tsx` imported `Skeleton` but never used it (only `SkeletonRow`). The Vite dev server doesn't type-check on file save, so this shipped silently until a real build ran.
+3. **IPv6/IPv4 healthcheck mismatch.** The frontend container's `/etc/hosts` resolves `localhost` to `::1` first, but nginx in the `nginx:1.27-alpine` image only binds `0.0.0.0` (IPv4) by default. `wget --spider http://localhost/` inside the healthcheck got "connection refused" even though the app was serving fine — the Java services don't hit this because Spring Boot's embedded Tomcat binds dual-stack. Fixed by pointing the healthcheck at `127.0.0.1` explicitly.
 
 **Decisions made during implementation:**
-_(fill in when done)_
+
+1. **Vite env vars are Docker build ARGs, not compose `environment:` entries.** Vite inlines `import.meta.env.VITE_*` at build time — there's no server process reading env vars at container start the way the Java services' Spring profiles do. Changing a `VITE_*` value means rebuilding the frontend image, not just restarting the container. Acceptable for a single-environment local/demo setup.
+2. **Frontend on host port 3000, not 80.** `keycloak/realm-export.json`'s `tixolve-spa` client already whitelists `http://localhost:3000` in `redirectUris`/`webOrigins` (alongside the Vite dev server's `5173`), so no Keycloak config change was needed to add the containerized frontend as a second valid origin.
 
 ---
 

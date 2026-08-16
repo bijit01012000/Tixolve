@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
 import { BookOpen, FileText, Trash2, ExternalLink } from 'lucide-react'
 import {
-  Button, Skeleton, SkeletonRow, EmptyState, ErrorState, Pagination, Modal,
+  Button, SkeletonRow, EmptyState, ErrorState, Pagination, Modal,
 } from '../../shared/ui'
 import { DocumentStatusBadge } from './DocumentStatusBadge'
 import { UploadDropzone } from './UploadDropzone'
