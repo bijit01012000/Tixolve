@@ -121,13 +121,19 @@ spring:
                 redis-rate-limiter.requestedTokens: 1
                 key-resolver: "#{@userKeyResolver}"
 
-        # ── chat-service (Phase 5) ────────────────────────────────────────────
-        # - id: chat-service
-        #   uri: ${CHAT_SERVICE_URL:http://localhost:8084}
-        #   predicates:
-        #     - Path=/api/chat/**
-        #   filters:
-        #     - StripPrefix=2
+        # ── chat-service ───────────────────────────────────────────────────────
+        - id: chat-service
+          uri: ${CHAT_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api/chat/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 5     # chat is expensive — tighter limit
+                redis-rate-limiter.burstCapacity: 10
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userKeyResolver}"
 
         # ── notification-service (Phase 6) ────────────────────────────────────
         # - id: notification-service

@@ -358,3 +358,44 @@ services:
     networks:
       - tixolve-network
 
+
+  # ===========================================================================
+  # PHASE 5 — chat-service
+  # ===========================================================================
+  chat-service:
+    build:
+      context: .
+      dockerfile: chat-service/Dockerfile
+    image: tixolve-chat-service:latest
+    container_name: tixolve-chat-service
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SERVER_PORT: 8084
+      DB_URL: jdbc:postgresql://postgres:5432/chat_db
+      DB_USERNAME: tixolve
+      DB_PASSWORD: tixolve_secret
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_CHAT_MODEL: tinyllama
+      KNOWLEDGE_SERVICE_URL: http://knowledge-service:8083
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx384m"
+      # To switch to Anthropic API: set SPRING_PROFILES_ACTIVE=docker,claude
+      # and add env_file: [.env] with ANTHROPIC_API_KEY
+    ports:
+      - "8084:8084"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+      knowledge-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8084/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    networks:
+      - tixolve-network
+

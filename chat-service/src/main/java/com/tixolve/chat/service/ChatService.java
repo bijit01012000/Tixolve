@@ -1,0 +1,290 @@
+package com.tixolve.chat.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tixolve.chat.dto.response.ConversationResponse;
+import com.tixolve.chat.dto.response.MessageResponse;
+import com.tixolve.chat.dto.response.StreamDoneEvent;
+import com.tixolve.chat.entity.*;
+import com.tixolve.chat.entity.enums.ConversationStatus;
+import com.tixolve.chat.entity.enums.MessageRole;
+import com.tixolve.chat.exception.ConversationNotFoundException;
+import com.tixolve.chat.repository.*;
+import com.tixolve.chat.service.KnowledgeServiceClient.ChunkResult;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.*;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.io.IOException;
+import java.time.Instant;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class ChatService {
+
+    private static final Logger log = LoggerFactory.getLogger(ChatService.class);
+
+    private static final String ESCALATION_MARKER = "I don't have enough information";
+
+    private final ConversationRepository conversationRepository;
+    private final MessageRepository      messageRepository;
+    private final OutboxEventRepository  outboxRepository;
+    private final KnowledgeServiceClient knowledgeClient;
+    private final ChatClient             chatClient;
+    private final ObjectMapper           objectMapper;
+
+    @Value("${app.chat.system-prompt}")           private String systemPrompt;
+    @Value("${app.chat.max-history-messages:10}") private int    maxHistory;
+
+    public ChatService(ConversationRepository conversationRepository,
+                       MessageRepository messageRepository,
+                       OutboxEventRepository outboxRepository,
+                       KnowledgeServiceClient knowledgeClient,
+                       ChatClient chatClient,
+                       ObjectMapper objectMapper) {
+        this.conversationRepository = conversationRepository;
+        this.messageRepository      = messageRepository;
+        this.outboxRepository       = outboxRepository;
+        this.knowledgeClient        = knowledgeClient;
+        this.chatClient             = chatClient;
+        this.objectMapper           = objectMapper;
+    }
+
+    // ── Create / list / get ───────────────────────────────────────────────────
+
+    @Transactional
+    public ConversationResponse createConversation(String tenantId, String userId, String title) {
+        Conversation conversation = new Conversation(tenantId, userId, title);
+        return ConversationResponse.from(conversationRepository.save(conversation));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ConversationResponse> listConversations(String tenantId, String userId,
+                                                         int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        return conversationRepository
+            .findByTenantIdAndUserIdOrderByUpdatedAtDesc(tenantId, userId, pageable)
+            .map(ConversationResponse::from);
+    }
+
+    @Transactional(readOnly = true)
+    public ConversationResponse getConversation(UUID id, String tenantId) {
+        Conversation conv = load(id, tenantId);
+        List<MessageResponse> messages = messageRepository
+            .findByConversationIdOrderByCreatedAtAsc(id)
+            .stream().map(MessageResponse::from).toList();
+        return ConversationResponse.from(conv, messages);
+    }
+
+    // ── Streaming chat ────────────────────────────────────────────────────────
+    // Returns SseEmitter immediately. The actual LLM call runs on chatExecutor
+    // so the servlet thread is released. Tokens stream back as SSE data events;
+    // a final "done" event carries the message ID, citations, and escalation flag.
+
+    @Async("chatExecutor")
+    public void streamChat(UUID conversationId, String userContent,
+                            String tenantId, String userId, SseEmitter emitter) {
+        try {
+            doStreamChat(conversationId, userContent, tenantId, userId, emitter);
+        } catch (Exception e) {
+            log.error("Chat streaming failed for conversation {}: {}", conversationId, e.getMessage(), e);
+            try { emitter.completeWithError(e); } catch (Exception ignored) {}
+        }
+    }
+
+    private void doStreamChat(UUID conversationId, String userContent,
+                               String tenantId, String userId, SseEmitter emitter) throws Exception {
+        Conversation conv = load(conversationId, tenantId);
+        if (conv.getStatus() == ConversationStatus.ESCALATED ||
+            conv.getStatus() == ConversationStatus.CLOSED) {
+            sendError(emitter, "Conversation is " + conv.getStatus().name().toLowerCase());
+            return;
+        }
+
+        // ── Step 1: Persist user message ──────────────────────────────────────
+        Message userMsg = saveMessage(conversationId, MessageRole.USER, userContent, null);
+
+        // ── Step 2: Retrieve context from knowledge-service (hybrid search) ───
+        List<ChunkResult> chunks = knowledgeClient.search(userContent, tenantId);
+        log.debug("Retrieved {} chunks for conversation {}", chunks.size(), conversationId);
+
+        // ── Step 3: Build RAG prompt ──────────────────────────────────────────
+        List<Message> history = messageRepository
+            .findTop10ByConversationIdOrderByCreatedAtDesc(conversationId);
+        Collections.reverse(history); // oldest-first for prompt order
+        // Exclude the user message we just saved (it's the current turn)
+        history = history.stream()
+            .filter(m -> !m.getId().equals(userMsg.getId()))
+            .collect(Collectors.toList());
+
+        String prompt = buildPrompt(userContent, chunks, history);
+
+        // ── Step 4: Stream LLM response ───────────────────────────────────────
+        StringBuilder fullResponse = new StringBuilder();
+
+        chatClient.prompt()
+            .system(systemPrompt)
+            .user(prompt)
+            .stream()
+            .content()
+            .doOnNext(token -> fullResponse.append(token))
+            .doOnError(err -> {
+                log.error("LLM stream error: {}", err.getMessage());
+                try { emitter.completeWithError(err); } catch (Exception ignored) {}
+            })
+            .doOnComplete(() -> {
+                try {
+                    String response = fullResponse.toString();
+                    boolean escalate = shouldEscalate(response);
+
+                    // ── Step 5: Persist assistant message + outbox (if escalating) ──
+                    List<Message.CitationRef> citationRefs = toCitationRefs(chunks);
+                    Message assistantMsg = saveMessage(
+                        conversationId, MessageRole.ASSISTANT, response, citationRefs);
+                    updateConversationTimestamp(conversationId);
+
+                    String escalatedTicketId = null;
+                    if (escalate) {
+                        escalatedTicketId = handleEscalation(conv, userContent, tenantId, userId);
+                    }
+
+                    // ── Step 6: Send done event with metadata ─────────────────────
+                    List<MessageResponse.CitationRef> responseCitations =
+                        citationRefs.stream()
+                            .map(c -> new MessageResponse.CitationRef(
+                                c.chunkId(), c.documentId(), c.filename(), c.chunkIndex()))
+                            .toList();
+
+                    StreamDoneEvent done = new StreamDoneEvent(
+                        assistantMsg.getId(), responseCitations, escalate, escalatedTicketId);
+                    emitter.send(SseEmitter.event()
+                        .name("done")
+                        .data(objectMapper.writeValueAsString(done)));
+                    emitter.complete();
+
+                } catch (Exception e) {
+                    log.error("Post-stream processing failed: {}", e.getMessage(), e);
+                    try { emitter.completeWithError(e); } catch (Exception ignored) {}
+                }
+            })
+            .subscribe(token -> {
+                try {
+                    emitter.send(SseEmitter.event().data(token));
+                } catch (IOException e) {
+                    log.warn("SSE send failed (client disconnected): {}", e.getMessage());
+                }
+            });
+    }
+
+    // ── Prompt construction ───────────────────────────────────────────────────
+    // INTERVIEW NOTE: The prompt has three layers:
+    //  1. System instruction (persona + grounding rule)
+    //  2. Retrieved context with numbered source labels
+    //  3. Conversation history (last N turns) + current user message
+    // Numbered labels ([Source 1], [Source 2]) map to citation chips in the UI.
+
+    private String buildPrompt(String userQuestion, List<ChunkResult> chunks,
+                                List<Message> history) {
+        StringBuilder sb = new StringBuilder();
+
+        if (!chunks.isEmpty()) {
+            sb.append("CONTEXT (answer only from these sources):\n\n");
+            for (int i = 0; i < chunks.size(); i++) {
+                ChunkResult c = chunks.get(i);
+                sb.append("[Source ").append(i + 1).append("] ")
+                  .append("(").append(c.filename()).append(")\n")
+                  .append(c.content()).append("\n\n");
+            }
+        } else {
+            sb.append("CONTEXT: No relevant documents found in the knowledge base.\n\n");
+        }
+
+        if (!history.isEmpty()) {
+            sb.append("CONVERSATION HISTORY:\n");
+            for (Message m : history) {
+                sb.append(m.getRole().name()).append(": ").append(m.getContent()).append("\n");
+            }
+            sb.append("\n");
+        }
+
+        sb.append("USER: ").append(userQuestion);
+        return sb.toString();
+    }
+
+    // ── Escalation ────────────────────────────────────────────────────────────
+    // Heuristic: if the model signals it can't answer from context, escalate.
+    // Phase 6 will add ticket-service integration via the chat.escalated Kafka event.
+
+    private boolean shouldEscalate(String response) {
+        return response.contains(ESCALATION_MARKER);
+    }
+
+    @Transactional
+    protected String handleEscalation(Conversation conv, String summary,
+                                       String tenantId, String userId) {
+        conv.setStatus(ConversationStatus.ESCALATED);
+        conv.setUpdatedAt(Instant.now());
+        conversationRepository.save(conv);
+
+        String payload = buildEscalationPayload(conv.getId(), tenantId, userId, summary);
+        outboxRepository.save(new OutboxEvent(
+            conv.getId().toString(), "Conversation", "chat.escalated", payload));
+
+        log.info("Conversation escalated: conversationId={} tenantId={}", conv.getId(), tenantId);
+        return null; // ticket ID populated by ticket-service in Phase 6
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    @Transactional
+    protected Message saveMessage(UUID conversationId, MessageRole role, String content,
+                                   List<Message.CitationRef> citations) {
+        return messageRepository.save(new Message(conversationId, role, content, citations));
+    }
+
+    @Transactional
+    protected void updateConversationTimestamp(UUID conversationId) {
+        conversationRepository.findById(conversationId).ifPresent(c -> {
+            c.setUpdatedAt(Instant.now());
+            conversationRepository.save(c);
+        });
+    }
+
+    private Conversation load(UUID id, String tenantId) {
+        return conversationRepository.findByIdAndTenantId(id, tenantId)
+            .orElseThrow(() -> new ConversationNotFoundException(id.toString()));
+    }
+
+    private List<Message.CitationRef> toCitationRefs(List<ChunkResult> chunks) {
+        return chunks.stream()
+            .map(c -> new Message.CitationRef(
+                c.chunkId(), c.documentId(), c.filename(), c.chunkIndex()))
+            .toList();
+    }
+
+    private void sendError(SseEmitter emitter, String message) throws IOException {
+        emitter.send(SseEmitter.event().name("error").data(message));
+        emitter.complete();
+    }
+
+    private String buildEscalationPayload(UUID conversationId, String tenantId,
+                                           String userId, String summary) {
+        try {
+            return objectMapper.writeValueAsString(Map.of(
+                "conversationId",   conversationId.toString(),
+                "tenantId",         tenantId,
+                "userId",           userId,
+                "summary",          summary.length() > 200 ? summary.substring(0, 200) : summary,
+                "suggestedPriority", "MEDIUM"
+            ));
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+}

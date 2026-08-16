@@ -37,6 +37,7 @@
         <module>auth-service</module>
         <module>ticket-service</module>
         <module>knowledge-service</module>
+        <module>chat-service</module>
     </modules>
 
     <properties>

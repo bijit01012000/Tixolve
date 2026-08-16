@@ -1,0 +1,134 @@
+###############################################################################
+# CHAT SERVICE — Application Configuration
+###############################################################################
+
+spring:
+  application:
+    name: chat-service
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/chat_db}
+    username: ${DB_USERNAME:tixolve}
+    password: ${DB_PASSWORD:tixolve_secret}
+    hikari:
+      pool-name: chat-hikari
+      maximum-pool-size: 10
+      minimum-idle: 2
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        default_schema: public
+    open-in-view: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+    consumer:
+      group-id: chat-service
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      auto-offset-reset: earliest
+
+  # ---------------------------------------------------------------------------
+  # SPRING AI — defaults to Ollama (local dev, no API key needed).
+  # Activate 'claude' profile to swap to Anthropic API — zero code changes.
+  # Anthropic auto-config is excluded here so Spring doesn't see two ChatModel
+  # beans. The claude profile re-includes Anthropic and excludes Ollama chat.
+  # ---------------------------------------------------------------------------
+  autoconfigure:
+    exclude:
+      - org.springframework.ai.model.anthropic.autoconfigure.AnthropicChatAutoConfiguration
+  ai:
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        options:
+          model: ${OLLAMA_CHAT_MODEL:tinyllama}
+          temperature: 0.2
+          num-ctx: 2048
+      embedding:
+        enabled: false  # embeddings only in knowledge-service
+
+# ---------------------------------------------------------------------------
+# SERVER
+# ---------------------------------------------------------------------------
+server:
+  port: ${SERVER_PORT:8084}
+
+# ---------------------------------------------------------------------------
+# ACTUATOR
+# ---------------------------------------------------------------------------
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus,info
+  endpoint:
+    health:
+      show-details: when-authorized
+      probes:
+        enabled: true
+
+# ---------------------------------------------------------------------------
+# APP CONFIG
+# ---------------------------------------------------------------------------
+app:
+  knowledge-service:
+    url: ${KNOWLEDGE_SERVICE_URL:http://localhost:8083}
+    search-top-k: 5
+  chat:
+    max-history-messages: 10   # how many prior turns to include in prompt
+    escalation-threshold: 0.4  # min similarity score; below this → auto-escalate
+    system-prompt: |
+      You are a helpful enterprise knowledge assistant. Answer questions ONLY using
+      the provided context below. If the context does not contain enough information
+      to answer the question, respond with exactly: "I don't have enough information
+      in the knowledge base to answer that. I'll escalate this to a support agent."
+      Do not make up information. Cite sources using [Source N] notation when available.
+
+---
+# docker profile — service URLs for container networking
+spring:
+  config:
+    activate:
+      on-profile: docker
+
+  datasource:
+    url: jdbc:postgresql://postgres:5432/chat_db
+
+  ai:
+    ollama:
+      base-url: http://ollama:11434
+
+---
+# claude profile — swap to Anthropic API for chat (no local LLM needed)
+# Activate alongside docker: SPRING_PROFILES_ACTIVE=docker,claude
+# Requires ANTHROPIC_API_KEY set in environment or .env file.
+spring:
+  config:
+    activate:
+      on-profile: claude
+
+  autoconfigure:
+    exclude:
+      - org.springframework.ai.model.ollama.autoconfigure.OllamaChatAutoConfiguration
+  ai:
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY}
+      chat:
+        options:
+          model: ${ANTHROPIC_CHAT_MODEL:claude-haiku-4-5-20251001}
+          temperature: 0.2
+          max-tokens: 1024
