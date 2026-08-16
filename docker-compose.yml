@@ -32,6 +32,7 @@ volumes:
   keycloak-data:
   minio-data:       # Local S3-compatible object storage (Phase 4)
   ollama-data:      # Ollama model weights cache (Phase 4/5)
+  kafka-data:       # Kafka log segments (Phase 6)
 
 services:
 
@@ -221,11 +222,14 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket_db
       SPRING_DATASOURCE_USERNAME: tixolve
       SPRING_DATASOURCE_PASSWORD: tixolve_secret
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m"
     ports:
       - "8082:8082"
     depends_on:
       postgres:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:8082/actuator/health"]
@@ -339,10 +343,13 @@ services:
       S3_SECRET_KEY: admin_secret
       S3_REGION: us-east-1
       OLLAMA_BASE_URL: http://ollama:11434
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m"
     ports:
       - "8083:8083"
     depends_on:
+      kafka:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       minio:
@@ -378,6 +385,7 @@ services:
       OLLAMA_BASE_URL: http://ollama:11434
       OLLAMA_CHAT_MODEL: tinyllama
       KNOWLEDGE_SERVICE_URL: http://knowledge-service:8083
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       JAVA_TOOL_OPTIONS: "-Xms64m -Xmx384m"
       # To switch to Anthropic API: set SPRING_PROFILES_ACTIVE=docker,claude
       # and add env_file: [.env] with ANTHROPIC_API_KEY
@@ -387,6 +395,8 @@ services:
       postgres:
         condition: service_healthy
       ollama:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
       knowledge-service:
         condition: service_healthy
@@ -399,3 +409,88 @@ services:
     networks:
       - tixolve-network
 
+
+  # ===========================================================================
+  # PHASE 6 — Kafka (KRaft mode — no Zookeeper)
+  #
+  # KRaft (Kafka Raft) lets a single Kafka process act as both broker and
+  # controller, replacing the separate Zookeeper ensemble Kafka traditionally
+  # required. One container instead of two — meaningful on a memory-constrained
+  # laptop, and it's the direction Kafka itself has moved (Zookeeper mode is
+  # deprecated as of Kafka 3.5+, removed in 4.0).
+  #
+  # Single broker (KAFKA_NODE_ID=1), single-node controller quorum. In real
+  # production you'd run 3+ brokers for replication and fault tolerance —
+  # noted here as the always-on-cost trade-off we're not paying for a demo.
+  #
+  # KAFKA_HEAP_OPTS caps the broker's JVM heap explicitly — same resource
+  # discipline as the JAVA_TOOL_OPTIONS caps on the Spring Boot services below.
+  # ===========================================================================
+  kafka:
+    image: apache/kafka:3.8.0
+    container_name: tixolve-kafka
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,PLAINTEXT_HOST://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_OFFSETS_TOPIC_NUM_PARTITIONS: 3   # default is 50 — massive overkill for a single-broker dev cluster with 3 consumer groups; was causing coordinator election storms under CPU pressure
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"   # topics are declared explicitly via KafkaAdmin NewTopic beans in each producer service
+      CLUSTER_ID: "MTIzNDU2Nzg5MGFiY2RlZg"        # fixed base64 cluster ID — required by KRaft, arbitrary but must be stable across restarts
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx320m"
+    ports:
+      - "29092:29092"   # host-accessible listener, e.g. for local CLI tools / kafka-ui
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    networks:
+      - tixolve-network
+
+  # ===========================================================================
+  # PHASE 6 — notification-service
+  # Kafka consumer only — no inbound REST from other services (CLAUDE.md §4).
+  # Pushes real-time notifications to the frontend over WebSocket/STOMP.
+  # ===========================================================================
+  notification-service:
+    build:
+      context: .
+      dockerfile: notification-service/Dockerfile
+    image: tixolve-notification-service:latest
+    container_name: tixolve-notification-service
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SERVER_PORT: 8085
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/notification_db
+      SPRING_DATASOURCE_USERNAME: tixolve
+      SPRING_DATASOURCE_PASSWORD: tixolve_secret
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m"
+    ports:
+      - "8085:8085"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8085/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - tixolve-network

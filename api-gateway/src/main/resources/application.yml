@@ -136,12 +136,16 @@ spring:
                 key-resolver: "#{@userKeyResolver}"
 
         # ── notification-service (Phase 6) ────────────────────────────────────
-        # - id: notification-service
-        #   uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
-        #   predicates:
-        #     - Path=/api/notifications/**
-        #   filters:
-        #     - StripPrefix=2
+        # notification-service has no REST API (CLAUDE.md §4) — this route
+        # forwards only the WebSocket/SockJS handshake. Spring Cloud Gateway
+        # upgrades the connection automatically when the incoming request is a
+        # WebSocket handshake; no ws:// scheme or special config needed on an
+        # http:// route. No StripPrefix: notification-service's STOMP endpoint
+        # is registered at the same /ws path this route matches.
+        - id: notification-service-ws
+          uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
+          predicates:
+            - Path=/ws/**
 
 # ---------------------------------------------------------------------------
 # SERVER
