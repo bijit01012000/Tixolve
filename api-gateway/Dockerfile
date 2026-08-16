@@ -11,21 +11,33 @@
 ###############################################################################
 
 # ── Stage 1: Build ────────────────────────────────────────────────────────────
-FROM eclipse-temurin:21-jdk-alpine AS builder
+# Use the official Maven image — includes both Maven and JDK 21.
+# Build context is the repo ROOT (set in docker-compose.yml) so the parent
+# pom.xml is reachable. Without the parent POM, Maven can't resolve the BOM.
+FROM maven:3.9-eclipse-temurin-21-alpine AS builder
 
 WORKDIR /build
 
-# Copy only the POM first to leverage Docker layer caching.
-# Dependencies are re-downloaded only when pom.xml changes, not on every code change.
-COPY pom.xml .
-COPY ../pom.xml /parent-pom.xml
+# Copy parent POM first — required by all child modules for dependency resolution.
+# This layer is cached independently so it's only invalidated if the parent POM changes.
+COPY pom.xml ./pom.xml
 
-# Pre-download dependencies (this layer is cached as long as pom.xml doesn't change)
-RUN mvn dependency:go-offline -B --no-transfer-progress -f pom.xml 2>/dev/null || true
+# Maven reads the root pom.xml <modules> list and expects ALL declared module
+# pom.xml files to exist — even when only building one module.
+# Copy every module pom.xml here. Source is copied only for the target module.
+COPY api-gateway/pom.xml          ./api-gateway/pom.xml
+COPY auth-service/pom.xml         ./auth-service/pom.xml
+COPY ticket-service/pom.xml       ./ticket-service/pom.xml
+COPY knowledge-service/pom.xml    ./knowledge-service/pom.xml
+COPY chat-service/pom.xml         ./chat-service/pom.xml
+COPY notification-service/pom.xml ./notification-service/pom.xml
 
-# Now copy source and build
-COPY src ./src
-RUN mvn clean package -DskipTests --no-transfer-progress
+# Pre-download dependencies for api-gateway only (-pl = project list)
+RUN mvn -pl api-gateway -am dependency:go-offline -B --no-transfer-progress || true
+
+# Copy source only for this service, then build
+COPY api-gateway/src ./api-gateway/src
+RUN mvn -pl api-gateway -am clean package -DskipTests --no-transfer-progress
 
 # ── Stage 2: Runtime ──────────────────────────────────────────────────────────
 FROM eclipse-temurin:21-jre-alpine AS runtime
@@ -37,7 +49,7 @@ RUN addgroup -S tixolve && adduser -S tixolve -G tixolve
 USER tixolve
 
 # Copy only the compiled JAR from the builder stage
-COPY --from=builder /build/target/*.jar app.jar
+COPY --from=builder /build/api-gateway/target/*.jar app.jar
 
 # Port the gateway listens on (must match SERVER_PORT env var)
 EXPOSE 8080

@@ -5,16 +5,25 @@
 ###############################################################################
 
 # ── Stage 1: Build ────────────────────────────────────────────────────────────
-FROM eclipse-temurin:21-jdk-alpine AS builder
+# Build context is repo ROOT — parent pom.xml must be accessible.
+FROM maven:3.9-eclipse-temurin-21-alpine AS builder
 
 WORKDIR /build
 
-# Separate dependency download step — cached unless pom.xml changes
-COPY pom.xml .
-RUN mvn dependency:go-offline -B --no-transfer-progress 2>/dev/null || true
+COPY pom.xml ./pom.xml
 
-COPY src ./src
-RUN mvn clean package -DskipTests --no-transfer-progress
+# Maven needs all declared module pom.xml files present to scan the project graph
+COPY api-gateway/pom.xml          ./api-gateway/pom.xml
+COPY auth-service/pom.xml         ./auth-service/pom.xml
+COPY ticket-service/pom.xml       ./ticket-service/pom.xml
+COPY knowledge-service/pom.xml    ./knowledge-service/pom.xml
+COPY chat-service/pom.xml         ./chat-service/pom.xml
+COPY notification-service/pom.xml ./notification-service/pom.xml
+
+RUN mvn -pl auth-service -am dependency:go-offline -B --no-transfer-progress || true
+
+COPY auth-service/src ./auth-service/src
+RUN mvn -pl auth-service -am clean package -DskipTests --no-transfer-progress
 
 # ── Stage 2: Runtime ──────────────────────────────────────────────────────────
 FROM eclipse-temurin:21-jre-alpine AS runtime
@@ -24,7 +33,7 @@ WORKDIR /app
 RUN addgroup -S tixolve && adduser -S tixolve -G tixolve
 USER tixolve
 
-COPY --from=builder /build/target/*.jar app.jar
+COPY --from=builder /build/auth-service/target/*.jar app.jar
 
 EXPOSE 8081
 
