@@ -1,7 +1,8 @@
-import { useLocation } from 'react-router-dom'
+import { useLocation, Link } from 'react-router-dom'
 import { Menu, PanelLeftClose, Bell } from 'lucide-react'
 import { clsx } from 'clsx'
 import { useAuth } from '../../features/auth/AuthProvider'
+import { useNotifications } from '../../features/notifications/NotificationsProvider'
 import { Avatar } from '../../shared/ui'
 
 const PAGE_TITLES: Record<string, string> = {
@@ -29,6 +30,7 @@ interface TopBarProps {
 export function TopBar({ onMenuClick, sidebarCollapsed }: TopBarProps) {
   const { pathname } = useLocation()
   const { user, isAdmin } = useAuth()
+  const { unreadCount } = useNotifications()
 
   return (
     <header className={clsx(
@@ -57,14 +59,18 @@ export function TopBar({ onMenuClick, sidebarCollapsed }: TopBarProps) {
             Admin View
           </span>
         )}
-        <button
+        <Link
+          to="/notifications"
           className="relative rounded p-1.5 text-slate hover:text-ink hover:bg-slate-lighter transition-colors focus-visible:ring-2 focus-visible:ring-teal"
-          aria-label="Notifications"
+          aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
         >
           <Bell size={18} aria-hidden="true" />
-          {/* Unread dot — will be dynamic in Phase 6 */}
-          <span className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-amber" aria-hidden="true" />
-        </button>
+          {unreadCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber px-1 text-[9px] font-mono font-medium text-white">
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </span>
+          )}
+        </Link>
         {user && (
           <div className="flex items-center gap-2 pl-1">
             <Avatar name={user.name} size="sm" />

@@ -4,6 +4,10 @@ import { ProtectedRoute }    from '../features/auth/ProtectedRoute'
 import { DashboardPage }     from '../features/dashboard/DashboardPage'
 import { TicketsPage }       from '../features/tickets/TicketsPage'
 import { TicketDetailPage }  from '../features/tickets/TicketDetailPage'
+import { KnowledgePage }     from '../features/knowledge/KnowledgePage'
+import { KnowledgeDetailPage } from '../features/knowledge/KnowledgeDetailPage'
+import { ChatPage }          from '../features/chat/ChatPage'
+import { NotificationsPage } from '../features/notifications/NotificationsPage'
 import { ArchitecturePage }  from '../features/architecture/ArchitecturePage'
 import { PlaceholderPage }   from './pages/PlaceholderPage'
 import { NotFoundPage }      from './pages/NotFoundPage'
@@ -21,9 +25,11 @@ export const router = createBrowserRouter([
       { index: true,                  element: <DashboardPage /> },
       { path: 'tickets',              element: <TicketsPage /> },
       { path: 'tickets/:id',          element: <TicketDetailPage /> },
-      { path: 'knowledge',            element: <PlaceholderPage page="knowledge" phase={4} /> },
-      { path: 'chat',                 element: <PlaceholderPage page="chat"      phase={5} /> },
-      { path: 'notifications',        element: <PlaceholderPage page="notifications" phase={6} /> },
+      { path: 'knowledge',            element: <KnowledgePage /> },
+      { path: 'knowledge/:documentId',element: <KnowledgeDetailPage /> },
+      { path: 'chat',                 element: <ChatPage /> },
+      { path: 'chat/:conversationId', element: <ChatPage /> },
+      { path: 'notifications',        element: <NotificationsPage /> },
       { path: 'settings',             element: <PlaceholderPage page="settings"  phase={9} /> },
       {
         path: 'architecture',
