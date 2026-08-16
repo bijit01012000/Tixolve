@@ -3,6 +3,8 @@
 
 # Build output (committed for Docker cache — remove if unneeded)
 **/target/
+frontend/node_modules/
+frontend/dist/
 
 # IDE
 .idea/
