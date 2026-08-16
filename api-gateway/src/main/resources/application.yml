@@ -93,13 +93,19 @@ spring:
                 redis-rate-limiter.requestedTokens: 1
                 key-resolver: "#{@userKeyResolver}"
 
-        # ── ticket-service (Phase 2) ──────────────────────────────────────────
-        # - id: ticket-service
-        #   uri: ${TICKET_SERVICE_URL:http://localhost:8082}
-        #   predicates:
-        #     - Path=/api/tickets/**
-        #   filters:
-        #     - StripPrefix=2
+        # ── ticket-service ────────────────────────────────────────────────────
+        - id: ticket-service
+          uri: ${TICKET_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/tickets/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userKeyResolver}"
 
         # ── knowledge-service (Phase 4) ───────────────────────────────────────
         # - id: knowledge-service

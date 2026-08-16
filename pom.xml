@@ -35,10 +35,7 @@
     <modules>
         <module>api-gateway</module>
         <module>auth-service</module>
-        <!-- Phase 2: <module>ticket-service</module> -->
-        <!-- Phase 4: <module>knowledge-service</module> -->
-        <!-- Phase 5: <module>chat-service</module> -->
-        <!-- Phase 6: <module>notification-service</module> -->
+        <module>ticket-service</module>
     </modules>
 
     <properties>
@@ -57,7 +54,7 @@
     -->
     <dependencyManagement>
         <dependencies>
-            <!-- Spring Cloud BOM: manages versions of Gateway, LoadBalancer, etc. -->
+            <!-- Spring Cloud BOM -->
             <dependency>
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>
@@ -122,8 +119,9 @@
                     <configuration>
                         <source>21</source>
                         <target>21</target>
-                        <!-- Enable preview features if needed in the future -->
-                        <!-- <compilerArgs><arg>--enable-preview</arg></compilerArgs> -->
+                        <!-- Enable preview features if needed in the future:
+                             add compilerArgs with enable-preview flag here -->
+
                     </configuration>
                 </plugin>
             </plugins>

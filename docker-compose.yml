@@ -7,7 +7,7 @@
 #   Phase 2:           ticket-service
 #   Phase 4:           knowledge-service
 #   Phase 5:           chat-service, ollama
-#   Phase 6:           notification-service, kafka, zookeeper
+#   Phase 6:           kafka, notification-service
 #
 # USAGE:
 #   docker-compose up -d                          → start Phase 1 services
@@ -19,8 +19,6 @@
 # separate databases/schemas to save cost — the init script creates them all.
 # This is explicitly called out as a dev-only shortcut.
 ###############################################################################
-
-version: "3.9"
 
 # All services communicate over this isolated bridge network.
 # Services reference each other by service name (e.g., "postgres", "keycloak").
@@ -37,10 +35,13 @@ services:
 
   # ===========================================================================
   # POSTGRES — Shared DB instance for local dev
-  # In production: separate RDS instances per service with separate credentials
+  # Image: pgvector/pgvector:pg16-alpine — same as postgres:16-alpine but with
+  # the pgvector extension binary pre-installed. Required by knowledge-service
+  # for vector similarity search. In production: separate RDS instances with
+  # pgvector enabled via the RDS parameter group.
   # ===========================================================================
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     container_name: tixolve-postgres
     restart: unless-stopped
     environment:
@@ -48,12 +49,12 @@ services:
       POSTGRES_PASSWORD: tixolve_secret
       POSTGRES_DB: postgres          # default DB; init script creates the rest
     ports:
-      - "5432:5432"                  # Exposed for local DB clients (DBeaver, etc.)
+      - "5433:5432"                  # External 5433 avoids conflict with local Postgres on 5432
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./scripts/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U tixolve"]
+      test: ["CMD-SHELL", "pg_isready -U tixolve -d postgres"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -114,11 +115,16 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/8080; echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; cat <&3 | grep -q '200 OK'"]
-      interval: 30s
-      timeout: 10s
-      retries: 10
-      start_period: 60s              # Keycloak takes time on first start (DB migration)
+      # curl is NOT in the Keycloak 24 ubi9-micro image PATH.
+      # bash IS available (kc.sh uses it), and bash's /dev/tcp is a built-in that
+      # opens a TCP connection without any external tool. Port 8080 only opens
+      # AFTER Keycloak finishes startup (realm import, cache init) — so this is
+      # a valid readiness signal, not just a liveness check.
+      test: ["CMD", "/bin/bash", "-c", "exec 3<>/dev/tcp/localhost/8080"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
     networks:
       - tixolve-network
 
@@ -128,8 +134,8 @@ services:
   # ===========================================================================
   auth-service:
     build:
-      context: ./auth-service
-      dockerfile: Dockerfile
+      context: .                         # Root context — Dockerfile needs parent pom.xml
+      dockerfile: auth-service/Dockerfile
     container_name: tixolve-auth-service
     restart: unless-stopped
     environment:
@@ -138,18 +144,21 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/auth_db
       SPRING_DATASOURCE_USERNAME: tixolve
       SPRING_DATASOURCE_PASSWORD: tixolve_secret
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m"
     ports:
       - "8081:8081"
     depends_on:
       postgres:
         condition: service_healthy
       keycloak:
-        condition: service_healthy
+        condition: service_started   # auth-service has no Keycloak startup call; trusts gateway headers
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8081/actuator/health || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
+      # eclipse-temurin:21-jre-alpine has no curl; BusyBox wget is the available tool.
+      # --spider: exits 0 if the URL returns 2xx, non-zero otherwise — correct for health checks.
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8081/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
       start_period: 30s
     networks:
       - tixolve-network
@@ -160,8 +169,8 @@ services:
   # ===========================================================================
   api-gateway:
     build:
-      context: ./api-gateway
-      dockerfile: Dockerfile
+      context: .                         # Root context — Dockerfile needs parent pom.xml
+      dockerfile: api-gateway/Dockerfile
     container_name: tixolve-api-gateway
     restart: unless-stopped
     environment:
@@ -171,55 +180,56 @@ services:
       AUTH_SERVICE_URL: http://auth-service:8081
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      # Future services (uncomment as built):
-      # TICKET_SERVICE_URL: http://ticket-service:8082
-      # KNOWLEDGE_SERVICE_URL: http://knowledge-service:8083
-      # CHAT_SERVICE_URL: http://chat-service:8084
+      TICKET_SERVICE_URL: http://ticket-service:8082
+      KNOWLEDGE_SERVICE_URL: http://knowledge-service:8083
+      CHAT_SERVICE_URL: http://chat-service:8084
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx320m"
     ports:
       - "8080:8080"                  # The ONE public port — all traffic enters here
     depends_on:
       keycloak:
-        condition: service_healthy
+        condition: service_started   # api-gateway uses jwk-set-uri (lazy); no Keycloak call at startup
       redis:
         condition: service_healthy
       auth-service:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8080/actuator/health || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
+      # Same as auth-service: eclipse-temurin:21-jre-alpine, BusyBox wget only.
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
       start_period: 30s
     networks:
       - tixolve-network
 
   # ===========================================================================
-  # FUTURE SERVICES — Uncomment as phases complete
+  # TICKET-SERVICE — Phase 2
+  # Port: 8082
   # ===========================================================================
-
-  # Phase 2: ticket-service
-  # ticket-service:
-  #   build:
-  #     context: ./ticket-service
-  #     dockerfile: Dockerfile
-  #   environment:
-  #     SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket_db
-  #   ...
-
-  # Phase 4: knowledge-service
-  # knowledge-service:
-  #   build:
-  #     context: ./knowledge-service
-  #     dockerfile: Dockerfile
-  #   environment:
-  #     SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/knowledge_db
-  #   ...
-
-  # Phase 5: ollama (local LLM — zero API cost for dev)
-  # ollama:
-  #   image: ollama/ollama:latest
-  #   volumes:
-  #     - ollama-data:/root/.ollama
-  #   ports:
-  #     - "11434:11434"
-  #   ...
+  ticket-service:
+    build:
+      context: .
+      dockerfile: ticket-service/Dockerfile
+    container_name: tixolve-ticket-service
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SERVER_PORT: 8082
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket_db
+      SPRING_DATASOURCE_USERNAME: tixolve
+      SPRING_DATASOURCE_PASSWORD: tixolve_secret
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m"
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8082/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 30s
+    networks:
+      - tixolve-network
