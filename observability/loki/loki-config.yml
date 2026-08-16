@@ -1,0 +1,40 @@
+# Minimal single-binary Loki config for local/demo use.
+# Filesystem storage only — no object store, no clustering. Not a production
+# topology (real deployments use S3/GCS-backed chunk storage and a
+# distributed read/write path), but appropriate for a portfolio demo where
+# Loki is torn down with the rest of the stack.
+
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+
+common:
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2024-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+limits_config:
+  allow_structured_metadata: true
+  retention_period: 168h # 7 days — plenty for a demo, keeps disk bounded
+
+compactor:
+  working_directory: /loki/compactor
+  delete_request_store: filesystem
+  retention_enabled: true

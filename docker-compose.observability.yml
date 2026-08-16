@@ -1,0 +1,127 @@
+###############################################################################
+# TIXOLVE — Observability Stack (Prometheus + Grafana + Loki + Promtail)
+###############################################################################
+#
+# Separate from docker-compose.yml on purpose (CLAUDE.md §11) — this is
+# optional local tooling, not something the app depends on to run. Start it
+# alongside the main stack:
+#
+#   docker-compose up -d                                              (app)
+#   docker-compose -f docker-compose.observability.yml up -d          (observability)
+#
+# It attaches to the main stack's network as `external: true` (see the
+# `networks:` block below) so Prometheus/Promtail can reach app containers
+# and Grafana can reach Prometheus/Loki, all by container name. That network
+# must already exist — i.e. the main docker-compose.yml must be up (or at
+# least have been brought up once) before this file will start cleanly.
+#
+# INTERVIEW NOTE: In production this would be CloudWatch Container Insights
+# + Logs (see CLAUDE.md §11) — this stack is the local/demo equivalent, not
+# something that ships to AWS.
+###############################################################################
+
+networks:
+  tixolve-network:
+    external: true
+
+volumes:
+  prometheus-data:
+  grafana-data:
+  loki-data:
+
+services:
+
+  # ===========================================================================
+  # PROMETHEUS — scrapes /actuator/prometheus on every Spring Boot service
+  # ===========================================================================
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: tixolve-prometheus
+    restart: unless-stopped
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:9090/-/healthy || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 15s
+    networks:
+      - tixolve-network
+
+  # ===========================================================================
+  # LOKI — log aggregation, filesystem-backed (see observability/loki config
+  # comments for why this isn't a production topology)
+  # ===========================================================================
+  loki:
+    image: grafana/loki:3.2.1
+    container_name: tixolve-loki
+    restart: unless-stopped
+    command: -config.file=/etc/loki/loki-config.yml
+    volumes:
+      - ./observability/loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki-data:/loki
+    ports:
+      - "3100:3100"
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:3100/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 15s
+    networks:
+      - tixolve-network
+
+  # ===========================================================================
+  # PROMTAIL — ships every container's stdout to Loki. Needs the Docker
+  # socket (read-only) to discover containers and their log files.
+  # ===========================================================================
+  promtail:
+    image: grafana/promtail:3.2.1
+    container_name: tixolve-promtail
+    restart: unless-stopped
+    command: -config.file=/etc/promtail/promtail-config.yml
+    volumes:
+      - ./observability/promtail/promtail-config.yml:/etc/promtail/promtail-config.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+    depends_on:
+      loki:
+        condition: service_healthy
+    networks:
+      - tixolve-network
+
+  # ===========================================================================
+  # GRAFANA — Prometheus + Loki pre-provisioned as datasources; dashboards
+  # auto-loaded from observability/grafana/provisioning/dashboards/json
+  # ===========================================================================
+  grafana:
+    image: grafana/grafana:11.3.1
+    container_name: tixolve-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3001:3000" # 3000 is taken by the frontend — Grafana on 3001
+    depends_on:
+      prometheus:
+        condition: service_healthy
+      loki:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 20s
+    networks:
+      - tixolve-network

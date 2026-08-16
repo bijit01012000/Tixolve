@@ -1,0 +1,17 @@
+# Points Grafana at a folder of dashboard JSON files so they're loaded on
+# startup instead of requiring manual import. Phase 9 adds the full panel
+# set (RAG-specific dashboard, per-service latency/error breakdowns); this
+# starter dashboard exists to prove the scrape → store → render pipeline
+# actually works end to end.
+apiVersion: 1
+
+providers:
+  - name: Tixolve
+    orgId: 1
+    folder: Tixolve
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/provisioning/dashboards/json

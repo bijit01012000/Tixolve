@@ -1,0 +1,51 @@
+# Prometheus scrape config for the Tixolve platform.
+#
+# Static targets by container DNS name — all services share the
+# `tixolve-network` bridge network (see docker-compose.observability.yml),
+# so Prometheus reaches them the same way they reach each other.
+#
+# Each service exposes /actuator/prometheus via Micrometer's Prometheus
+# registry (spring-boot-starter-actuator + micrometer-registry-prometheus,
+# management.endpoints.web.exposure.include: prometheus in every
+# application.yml — see CLAUDE.md §11).
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: api-gateway
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["api-gateway:8080"]
+        labels: { service: api-gateway }
+
+  - job_name: auth-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["auth-service:8081"]
+        labels: { service: auth-service }
+
+  - job_name: ticket-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["ticket-service:8082"]
+        labels: { service: ticket-service }
+
+  - job_name: knowledge-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["knowledge-service:8083"]
+        labels: { service: knowledge-service }
+
+  - job_name: chat-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["chat-service:8084"]
+        labels: { service: chat-service }
+
+  - job_name: notification-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["notification-service:8085"]
+        labels: { service: notification-service }

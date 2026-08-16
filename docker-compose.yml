@@ -22,8 +22,13 @@
 
 # All services communicate over this isolated bridge network.
 # Services reference each other by service name (e.g., "postgres", "keycloak").
+# name: pins the actual Docker network name so docker-compose.observability.yml
+# can attach to it as `external: true` regardless of the Compose project name
+# (which otherwise defaults to the directory name and would make the network
+# name unpredictable across machines).
 networks:
   tixolve-network:
+    name: tixolve-network
     driver: bridge
 
 volumes:

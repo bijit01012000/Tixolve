@@ -326,17 +326,22 @@ _(fill in if any)_
 
 **Goal:** Single `docker-compose up` starts everything locally end-to-end.
 
-**Status:** 🟡 In progress — frontend is now containerized and smoke-tested; observability compose file is still open.
+**Status:** ✅ Complete — all services containerized with health checks, observability stack stood up and verified end-to-end.
 
 **What was built:**
-- [x] All services in docker-compose.yml with health checks (13 services, including the new `frontend` block)
-- [ ] docker-compose.observability.yml (Prometheus, Grafana, Loki, Promtail) — not started
+- [x] All services in docker-compose.yml with health checks (14 services, including `frontend`)
+- [x] docker-compose.observability.yml (Prometheus, Grafana, Loki, Promtail) — separate compose file per CLAUDE.md §11, attaches to the main stack's network as `external: true`
 - [x] Multi-stage Dockerfiles for all Java services (done in earlier phases)
 - [x] Frontend Docker build + nginx serve
 
 **What was verified live in this session:**
 - Brought up `postgres`, `redis`, `keycloak`, `auth-service`, `api-gateway`, `frontend` together; `frontend` reached `healthy` and served `/` and `/tickets` (SPA fallback via nginx `try_files`) with HTTP 200.
+- Brought up the observability stack against the main stack's network: Prometheus scraped `ticket-service`'s `/actuator/prometheus` successfully (`up`, real JVM heap series returned via a live query), Grafana came up healthy with both datasources auto-provisioned (correct fixed UIDs so the starter dashboard's panel references resolve) and the "Platform Overview" dashboard auto-loaded into a "Tixolve" folder, and Promtail shipped ticket-service's structured JSON logs into Loki with `service`/`level` promoted to queryable labels.
 - `knowledge-service`, `chat-service`, `minio`, `ollama` were not brought up in this pass (heavy — Ollama model pulls); their Dockerfiles follow the identical pattern already proven for the other four Java services, so they're expected to build the same way, but that's an assumption, not a re-verified fact.
+
+**Bugs found and fixed while standing up observability:**
+4. **Loki 3.x compactor config.** `retention_enabled: true` without `compactor.delete_request_store` set is a hard config error in Loki 3.x (it wasn't in 2.x) — Loki crash-looped on startup until `delete_request_store: filesystem` was added.
+5. **Stale Docker network after pinning its name.** Adding `name: tixolve-network` to `docker-compose.yml`'s network block (needed so the observability compose file can attach via `external: true` predictably) orphaned already-running containers on the old auto-generated network name; they kept running but became unreachable by the new network's DNS. Fixed by recreating the stack (`docker-compose down --remove-orphans` + removing the stale network) rather than restarting service-by-service.
 
 **Bugs found and fixed while wiring the frontend into Docker (none of these were caught before because `npm run build` — as opposed to the dev server — had never been run):**
 1. **Keycloak client ID mismatch.** `keycloak.ts`'s default and `frontend/.env` both said `VITE_KEYCLOAK_CLIENT=tixolve-frontend`, but `keycloak/realm-export.json` only defines a client called `tixolve-spa`. This would have broken login outside of whatever environment had the correct value manually overridden. Fixed both to `tixolve-spa`.
