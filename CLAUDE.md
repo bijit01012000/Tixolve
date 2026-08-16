@@ -17,7 +17,7 @@ An internal enterprise platform combining an AI knowledge assistant (RAG-based c
 | Layer | Choice |
 |---|---|
 | Frontend | React + TypeScript, Vite |
-| UI library | Material UI (MUI) — customized theme, not defaults |
+| UI library | Tailwind CSS — custom design tokens, utility-first, no component library |
 | Server state | TanStack React Query |
 | Backend language/framework | Java 21 + Spring Boot |
 | Architecture | Microservices |
