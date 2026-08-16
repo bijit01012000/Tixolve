@@ -36,6 +36,38 @@ A: For Kafka: the outbox pattern means events survive Kafka downtime — they wa
 
 ---
 
+## Ticket Service — Status & Workflow
+
+**Q: Where do you validate ticket status transitions, and why there?**
+
+A: In the service layer — `TicketService` holds a `Map<TicketStatus, EnumSet<TicketStatus>>` called `VALID_TRANSITIONS`. Not in the entity, not in a database check constraint, and not in the controller. The entity is a data container — it stores state but shouldn't enforce sequencing rules. A DB check constraint can validate that a value is a known member of an enum but can't enforce *which values can follow which*. The controller is for HTTP concerns. The service is the right place because it's where business rules live, it's testable in isolation, and if the rules change I change one map — not scattered annotation logic or migration scripts.
+
+---
+
+**Q: Why is CLOSED a terminal state? What if a user wants to reopen a closed ticket?**
+
+A: Intentional design for clean SLA tracking. If a resolved ticket is reopened, the time-to-resolution metric for the original ticket becomes meaningless — it keeps growing as agents add more touches to what's supposed to be a closed issue. Instead, if a closed ticket becomes relevant again, the agent creates a new ticket and optionally references the old ticket ID. This gives a clean start for the new SLA window, preserves the full history of the original ticket as an immutable record, and keeps analytics honest. The code makes this explicit: `CLOSED → EnumSet.noneOf(TicketStatus.class)` — no valid outbound transitions.
+
+---
+
+**Q: Why did you use VARCHAR for status/priority instead of a PostgreSQL enum type?**
+
+A: PostgreSQL `ALTER TYPE ADD VALUE` — the command for adding a new value to a native enum — can't run inside a transaction in Postgres and requires an exclusive table lock in older versions. That means adding a new ticket status (say, `ON_HOLD`) requires a downtime migration. With VARCHAR + a CHECK constraint, adding a new status is a transactional `ALTER TABLE ... DROP CONSTRAINT ... ADD CONSTRAINT` — can run online. The trade-off: slightly weaker DB-level type safety, but Hibernate's `@Enumerated(EnumType.STRING)` and the Spring validation layer enforce the valid values before anything reaches the DB anyway.
+
+---
+
+**Q: Why are there two tables — `outbox_events` and `ticket_events`? Why not one?**
+
+A: Different purposes, different query patterns, different retention policies. The outbox table is a delivery mechanism — write once, mark published, never read for business logic. Its lifecycle ends once the event reaches Kafka. The ticket events table is an audit trail — read by agents, displayed in ticket history, kept indefinitely for compliance. If a bug in the poller wiped the outbox table, that would be a delivery problem — you'd replay from the audit log. If someone wiped the audit log, that's a compliance problem — you can't reconstruct history from the outbox (which gets marked published and is semantically done). Merging them would mean your audit trail has a `published` column that makes no sense contextually, and your outbox queries would scan audit-only rows.
+
+---
+
+**Q: What does your outbox poller do in Phase 2, and how does it change in Phase 6?**
+
+A: In Phase 2, the poller reads unpublished outbox events, logs them (`log.info("Outbox → Kafka [{}]...")`), and marks them published. This simulates the behavior and proves the transaction semantics are correct — you can see events appear in the log 5 seconds after creating a ticket. In Phase 6, the single log line is replaced with `kafkaTemplate.send(event.getEventType(), event.getAggregateId(), event.getPayload())`. Everything else — the scheduling, the query, the mark-published logic, the at-least-once retry guarantee — stays identical. That's the point of building the outbox structure first: Kafka becomes a configuration swap, not a structural change.
+
+---
+
 ## Data & Database
 
 **Q: Explain database-per-service and why it matters.**
@@ -87,6 +119,74 @@ A: Programming to an interface instead of an implementation — standard OOP app
 **Q: How do you handle when the AI doesn't have enough information?**
 
 A: Two independent escalation signals. If the maximum cosine similarity score across all retrieved chunks is below threshold — the knowledge base simply doesn't have relevant content — the system auto-escalates. If the model's structured output includes a low-confidence marker, that also triggers escalation. Either signal publishes a `chat.escalated` Kafka event (via outbox), ticket-service creates a human-handled ticket linked to the conversation, and the user gets an in-app notification that their issue has been escalated.
+
+---
+
+**Q: Walk me through the ingestion pipeline in detail.**
+
+A: Five sequential steps, all async on a dedicated `ingestionExecutor` thread pool (core=2, max=4): (1) Store the raw PDF in S3 (MinIO locally), return HTTP 201 immediately with PENDING status. (2) Apache Tika's `AutoDetectParser` streams the PDF from S3 and extracts plain text — Tika handles PDF structure, images with no text, multi-column layout. (3) Fixed-size chunking at ~500 tokens (2000 chars) with 200-char overlap. Sentence-boundary detection tries to break at the last period or newline in the final half of the window rather than mid-sentence. (4) Each chunk is passed to Spring AI's `EmbeddingModel` — Ollama locally with `nomic-embed-text` (768 dims), swap to OpenAI via config in production. Vectors are written to pgvector via `JdbcTemplate` with a `?::vector` cast — Hibernate can't map `float[]` to the pgvector type. (5) In a single `@Transactional` call: update document status to COMPLETED, record chunk count, write `document.ingested` to the outbox table. The outbox poller publishes it to Kafka 5 seconds later.
+
+---
+
+**Q: Why is `document.ingested` in the outbox but not written atomically with the embeddings?**
+
+A: The embeddings are written per-chunk in short individual transactions (short to avoid holding a DB connection open during Ollama inference). The `document.ingested` event is written in the final `completeIngestion()` transaction — along with the document status update to COMPLETED. That one transaction is atomic: either the document is COMPLETED and the event is in the outbox, or neither happened. The per-chunk transactions before that are durable work but don't affect the event semantics — even if partial chunks are written and then the job fails, the document stays FAILED and no event is emitted.
+
+---
+
+**Q: How does hybrid search work and why not just vector search?**
+
+A: The search calls two queries in parallel: (1) Vector search — embed the query with the same model used at ingestion time, then `ORDER BY embedding <=> ?::vector` using the cosine distance operator. The HNSW index makes this O(log n) rather than O(n). (2) Keyword search — PostgreSQL full-text with `tsvector/tsquery`, using `plainto_tsquery` to handle natural language queries and `ts_rank` for scoring. The two result lists are merged via Reciprocal Rank Fusion: `score = Σ 1/(rank + 1 + k)` where k=60 (from Cormack et al. 2009). RRF rewards chunks that appear in both lists. Pure vector search handles semantic paraphrasing but misses exact terms (product names, ticket IDs, version numbers). Pure keyword search misses paraphrases but is exact on literals. Hybrid with RRF gets both — which is why it outperforms either approach alone in production RAG systems.
+
+---
+
+**Q: Why is there a separate `chunk_embeddings` table instead of an embedding column on `document_chunks`?**
+
+A: Three reasons: (1) Different query patterns — embeddings are never `SELECT *`'d; they're only accessed via the `<=>` operator in vector search. Keeping them separate avoids fetching 768 floats on every chunk read. (2) Re-embedding isolation — if you switch from nomic-embed-text (768 dims) to OpenAI (1536 dims), you update `chunk_embeddings` only; the source text in `document_chunks` is unchanged. (3) Future multi-model support — one chunk could have multiple embedding rows from different models, enabling A/B testing of retrieval quality without re-ingesting documents.
+
+---
+
+**Q: What's the async-before-commit race condition and how did you fix it?**
+
+A: If you call an `@Async` method from inside a `@Transactional` method, the async thread may start executing before the transaction commits. The async thread opens a new database connection (new transaction), tries to load the entity you just saved, and gets a "not found" error because the row isn't visible outside the original uncommitted transaction. The fix: register an `afterCommit` synchronization hook using `TransactionSynchronizationManager`. The async dispatch only fires after the enclosing transaction commits, guaranteeing the row is visible. This is a subtle but frequent bug in Spring microservices — the incorrect pattern passes all unit tests because tests typically don't run async in a realistic threading model.
+
+---
+
+## Chat Service & Streaming
+
+**Q: Why SSE instead of WebSocket for the chat stream?**
+
+A: LLM token streaming is unidirectional — server pushes tokens to the client. WebSocket is bidirectional and carries the overhead of a protocol upgrade, ping/pong keep-alives, and explicit frame handling. SSE is HTTP/1.1, so it works through proxies, CDNs, and load balancers without special configuration. The browser's native `EventSource` API handles reconnect automatically on disconnect. WebSocket would make sense if the client needed to send data mid-stream (e.g., interrupting generation) — for read-only streaming, SSE is the right choice.
+
+---
+
+**Q: How does the SSE endpoint avoid blocking Tomcat servlet threads?**
+
+A: The controller returns a `SseEmitter` immediately after creating it — a ~1ms operation. The actual LLM call and token streaming happen on a `chatExecutor` thread pool (`@Async`). Spring MVC registers the SseEmitter with Tomcat's async processing, which releases the servlet thread for new requests. The async thread sends tokens through the emitter. No servlet thread is blocked during the 10-60 seconds of LLM generation — it's the same idea as a `DeferredResult`, applied to a streaming response.
+
+---
+
+**Q: How does SecurityContext propagate to async threads?**
+
+A: `SecurityContextHolder` uses `ThreadLocal` by default — it's per-thread and not inherited by child threads. When the request thread's filter chain runs `SecurityContextHolder.clearContext()` in its finally block, the async thread needs its own copy. I wrap the `ThreadPoolTaskExecutor` with `DelegatingSecurityContextAsyncTaskExecutor`, which snapshots the current SecurityContext at task dispatch time and restores it on the worker thread before executing the task. Without this, Spring Security's cleanup path on the async thread gets an empty SecurityContext and throws `AccessDeniedException` after the stream completes — a race condition that only surfaces in production under real concurrent load.
+
+---
+
+**Q: Walk me through exactly what happens when a user sends a chat message.**
+
+A: Nine steps: (1) POST to `/conversations/{id}/messages` hits ChatController, which creates an SseEmitter and calls `chatService.streamChat()` — this dispatches to chatExecutor and returns in ~1ms. (2) The async thread loads the conversation and validates it's ACTIVE. (3) Saves the user's message to the messages table. (4) Calls knowledge-service's `/search` endpoint — returns the top-5 chunks ranked by RRF hybrid score. (5) Fetches last 10 messages for conversation history. (6) Builds the prompt: CONTEXT (numbered [Source N] chunks) + HISTORY + USER. (7) Calls Spring AI's `ChatClient.stream().content()`, which calls Ollama or Claude and gets back a `Flux<String>`. (8) For each token: `emitter.send(event().data(token))` — client sees `data: <token>\n\n`. (9) On stream complete: saves assistant message with source_chunks JSONB, checks for escalation marker, writes outbox event if escalated, sends `event: done\ndata: {messageId, citations, escalated, escalatedTicketId}`.
+
+---
+
+**Q: How do citations work end-to-end?**
+
+A: At ingestion time, each chunk gets a stable `chunkId` UUID. At retrieval time, the search endpoint returns `ChunkResult` with `chunkId`, `documentId`, `filename`, `chunkIndex`. The chat prompt labels these as `[Source 1]`, `[Source 2]`, etc. The system prompt instructs the model to use this notation when it draws from a source. When the stream completes, the assistant message is saved with `source_chunks` as a JSONB array containing all retrieved chunks — not just the ones the model cited. The `done` SSE event includes the full citations list. The frontend maps `[Source 1]` mentions in the rendered text to the first citation in the array, rendering them as inline numbered chips that expand to show filename, chunk index, and a text excerpt on hover.
+
+---
+
+**Q: How does the escalation flow work?**
+
+A: Two-phase: detection and dispatch. Detection: the system prompt instructs the model to respond with a specific phrase — `"I don't have enough information in the knowledge base to answer that. I'll escalate this to a support agent."` — when it can't answer from context. `shouldEscalate()` checks for this phrase in the full response string. Dispatch: in the `doOnComplete` callback, if `shouldEscalate` is true, I call `handleEscalation()` which (a) sets the conversation status to ESCALATED, (b) writes a `chat.escalated` outbox event with conversationId, userId, summary, and suggestedPriority. In Phase 6, ticket-service will consume this event and create a support ticket, writing back the ticketId so the chat conversation can surface a link to the ticket.
 
 ---
 

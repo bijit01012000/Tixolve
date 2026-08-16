@@ -8,63 +8,144 @@
 
 **Goal:** Keycloak running in Docker, auth-service storing app-level user/tenant metadata, api-gateway validating JWTs and routing.
 
-**Status:** Not started
+**Status:** ✅ Complete — all services healthy, end-to-end JWT flow verified.
 
 **What was built:**
-- [ ] Keycloak Docker container + realm config
-- [ ] auth-service: users + role_mappings tables, REST endpoints
-- [ ] api-gateway: JWT validation filter, JWKS cache config, routing rules, rate limiting
+- [x] Keycloak 24.0.5 in Docker with PostgreSQL backend, tixolve realm imported from JSON
+- [x] auth-service: users + role_mappings tables (Flyway V1–V3), REST endpoint `/users/me` with just-in-time provisioning
+- [x] api-gateway: JwtClaimsExtractionFilter (extracts userId/tenantId/role → downstream headers), rate limiting via Redis, routing rules
+- [x] GatewayAuthenticationFilter in each downstream service (reads trusted headers → Spring SecurityContext)
+- [x] End-to-end verified: Keycloak token → gateway → auth-service returns user profile; 401 on missing token
 
 **Decisions made during implementation:**
-_(fill in when done)_
+
+1. **Health checks use image-native tools, not curl.**
+   - `eclipse-temurin:21-jre-alpine` (auth-service, api-gateway): no curl — uses BusyBox `wget --spider`
+   - `quay.io/keycloak/keycloak:24.0.5` (ubi9-micro): no curl in PATH — uses bash built-in `/dev/tcp` TCP check
+   - Lesson: always match the healthcheck tool to the base image. Don't assume curl is universal.
+
+2. **Keycloak dependency uses `service_started`, not `service_healthy`.**
+   - auth-service has no Keycloak call at startup (trusts gateway headers)
+   - api-gateway configures `jwk-set-uri` (lazy key fetch) alongside `issuer-uri` — when both are set, Spring Security uses `jwk-set-uri` and makes no startup call to Keycloak
+   - Therefore neither service needs to wait for Keycloak to be healthy. `service_started` provides ordering without blocking.
+   - Interview answer: "In microservices, hard startup ordering is an anti-pattern. Services should be resilient to dependencies being temporarily unavailable."
+
+3. **V3 Flyway migration added for `@Version` column.**
+   - The `@Version` optimistic locking field was in the JPA entity but missing from V1 schema.
+   - Fixed via V3 migration rather than modifying V1 — Flyway migrations are immutable once applied.
+   - Rule: always add a new migration; never edit an applied one.
+
+4. **`directAccessGrantsEnabled: true` for dev testing only.**
+   - SPA clients should use Authorization Code + PKCE, not password grant. We set `false` in production config.
+   - Enabled via Keycloak Admin API for local token testing without running a browser PKCE flow.
+   - The realm-export.json now has `true` for dev convenience. In a real project, you'd have separate realm configs per environment.
 
 **Deviations from plan:**
-_(fill in if any)_
+- None. All locked decisions from CLAUDE.md §8 followed.
 
 ---
 
-## Phase 2 — Ticket Service (Plain CRUD)
+## Phase 2 — Ticket Service (Plain CRUD + Outbox)
 
 **Goal:** First fully working service — tickets, status workflow, outbox pattern.
 
-**Status:** Not started
+**Status:** ✅ Complete — building and running in Docker, outbox poller active.
 
 **What was built:**
-- [ ] tickets + ticket_events tables
-- [ ] REST CRUD endpoints
-- [ ] Status state machine (validated transitions)
-- [ ] outbox_events table + scheduler publisher
-- [ ] Publishes ticket.created and ticket.status-changed
+- [x] `tickets` table (VARCHAR status/priority with CHECK constraints, optimistic locking, loose ID refs)
+- [x] `outbox_events` table (partial index on unpublished, FIFO ordering)
+- [x] `ticket_events` table (append-only audit log, separate from outbox)
+- [x] REST endpoints: POST /tickets, GET /tickets (paginated), GET /tickets/{id}, PATCH /tickets/{id}/status, POST /tickets/{id}/assign
+- [x] Status state machine with validated transitions (VALID_TRANSITIONS map in service layer)
+- [x] Outbox pattern: ticket + outbox event written in one `@Transactional` block
+- [x] `OutboxEventPoller` (@Scheduled, 5s) — logs + marks published in Phase 2, will send to Kafka in Phase 6
+- [x] Gateway route `/api/tickets/**` wired with rate limiting
+- [x] Same GatewayAuthenticationFilter pattern as auth-service
 
 **Decisions made during implementation:**
-_(fill in when done)_
+
+1. **Status transition validation in the service layer, not the entity or DB.**
+   - Entity doesn't validate transitions — entities are data containers, not business rule enforcers.
+   - DB CHECK constraint only validates that the value is a known enum member, not that the *sequence* is valid.
+   - Service holds `Map<TicketStatus, EnumSet<TicketStatus>> VALID_TRANSITIONS` — single place, full control.
+   - Interview answer: "Entities shouldn't contain business logic. DB constraints are for data integrity, not workflow. The service layer owns the rules."
+
+2. **CLOSED is a terminal state — no transition out.**
+   - Deliberate design. If a closed ticket is relevant again, the agent creates a new ticket referencing the old one.
+   - This preserves the audit trail and makes SLA metrics clean (no re-opening distorts time-to-resolution).
+   - The `EnumSet.noneOf(TicketStatus.class)` for CLOSED makes this explicit in code.
+
+3. **VARCHAR + CHECK constraint over PostgreSQL enum types for status/priority.**
+   - PostgreSQL `ALTER TYPE ADD VALUE` requires an exclusive table lock in Postgres < 12 and can't be done inside a transaction.
+   - VARCHAR + CHECK: adding a new status is `ALTER TABLE tickets ADD CONSTRAINT ... CHECK (status IN (..., 'NEW_VALUE'))` — online, transactional.
+   - Trade-off: slightly less type safety at the DB level. Acceptable for a field that Hibernate also validates via `@Enumerated`.
+
+4. **Loose ID references instead of foreign keys across services.**
+   - `creator_id` and `assignee_id` are VARCHAR(36), not FK → auth-service.users.
+   - If auth-service deletes a user, ticket-service shouldn't cascade-delete tickets — that's cross-service coupling via the DB.
+   - Interview answer: "Cross-service FK references are an anti-pattern. Each service is the authority for its own data. Reference by ID; resolve via REST call if you need the full object."
+
+5. **Two separate tables: `outbox_events` and `ticket_events`.**
+   - Outbox: for Kafka delivery. Write-once, mark published, never queried for business logic.
+   - Ticket events: for audit trail and history. Queried by agents ("show all changes to ticket X"). Never marked published.
+   - Putting them in the same table would conflate two different concerns with different query patterns and retention policies.
 
 **Deviations from plan:**
-_(fill in if any)_
+- None.
 
 ---
 
 ## Phase 3 — Frontend Shell + Tickets Pages
 
-**Goal:** React app shell, custom MUI theme, TanStack Query wired to ticket-service. First demoable vertical slice.
+**Goal:** React app shell, Tailwind design system, Keycloak PKCE, TanStack Query wired to ticket-service. First demoable vertical slice.
 
-**Status:** Not started
+**Status:** ✅ Complete — TypeScript clean, production build passing, dev server running.
 
 **What was built:**
-- [ ] Vite + React + TypeScript project scaffold
-- [ ] MUI custom theme (design tokens applied)
-- [ ] App shell: persistent sidebar, top bar, bottom nav (mobile)
-- [ ] Route structure (/login, /, /tickets, /tickets/:id)
-- [ ] Keycloak PKCE login flow
-- [ ] Token storage: memory (access) + httpOnly cookie (refresh)
-- [ ] TanStack Query hooks for ticket CRUD
-- [ ] Tickets list + detail pages
+- [x] Vite 5 + React 18 + TypeScript scaffold (pinned to Vite 5 — Vite 6 requires Node >= 20.19; we have 20.18)
+- [x] Tailwind v3 custom design system: full token set (ink/paper/teal/amber/slate + semantic success/error/warning/info)
+- [x] IBM Plex Sans (UI) + IBM Plex Mono (data/IDs/timestamps) via Google Fonts
+- [x] Shared UI primitives: Button, Badge (StatusBadge, PriorityBadge), Input, Textarea, Select, Skeleton, Modal, EmptyState, ErrorState, Avatar, Pagination, Spinner
+- [x] AppShell: Sidebar (240px desktop / 64px icon tablet / hidden mobile), TopBar, BottomNav (mobile)
+- [x] Keycloak PKCE auth: AuthProvider, useAuth hook, ProtectedRoute, AdminRoute
+- [x] TanStack Query hooks: useTickets, useTicket, useCreateTicket, useUpdateTicketStatus, useAssignTicket
+- [x] Dashboard: stat cards (Open/In Progress/Escalated), Recent Tickets table, greeting, all loading/error/empty states
+- [x] TicketsPage: status filter chips, table (desktop) / cards (mobile), pagination, all states
+- [x] TicketDetailPage: two-column layout, activity timeline, metadata panel, status update modal
+- [x] CreateTicketModal + StatusUpdateModal (VALID_TRANSITIONS mirrored from backend)
+- [x] Architecture showcase page (admin-only, dark surface, SVG system diagram, 6 sections)
+- [x] Placeholder pages for Knowledge/Chat/Notifications/Settings (phase-tagged)
+- [x] 403 and 404 error pages
+- [x] Sonner toast provider with custom styling
 
 **Decisions made during implementation:**
-_(fill in when done)_
+
+1. **Switched from MUI to Tailwind CSS.**
+   - MUI with heavy customization still risks looking like stock MUI to an interviewer.
+   - Tailwind + custom tokens gives full control — the output is unrecognizably custom.
+   - Interview answer: "I built the design system from scratch using Tailwind's utility system with custom tokens — every visual decision is deliberate rather than inherited from a component library."
+
+2. **Architecture page is admin-only, accessed inside the live running app.**
+   - An admin can navigate to /architecture and walk through the entire system design during an interview — live, in the app, not in a separate slide deck.
+   - ProtectedRoute re-checks the role on mount. Client-side guard is defense-in-depth, not the real security boundary (that's @PreAuthorize on the backend).
+   - Interview answer: "The frontend guards reflect the same RBAC the backend enforces. Client-side route protection is a UX decision, not a security one — an attacker who bypasses it still hits a 403 from @PreAuthorize."
+
+3. **VALID_TRANSITIONS mirrored on the frontend.**
+   - StatusUpdateModal only renders valid next statuses — user never sees a transition option that will 400.
+   - Explicit interview talking point: "The frontend mirrors the state machine the backend enforces. It's defense in depth for UX: the user can't click into an invalid state, so errors stay server-side validations for programmatic callers, not UI surprises."
+
+4. **TanStack Query for all server state — no Redux.**
+   - Interview answer: "API data is server state — it has a canonical source on the server, goes stale, and multiple components can need it simultaneously. React Query handles caching, deduplication, background refetch, and loading states better than a hand-rolled Redux cache."
+
+5. **Sonner for toasts over a custom implementation.**
+   - Small, composable, headless-friendly. Custom-styled via classNames to match the design system exactly.
+
+6. **Vite 5 pinned — not Vite 6.**
+   - Vite 6 uses Rolldown (new Rust-based bundler) which requires Node >= 20.19. Current environment is 20.18.
+   - Vite 5 is the stable choice for this Node version. No functionality gap for this use case.
 
 **Deviations from plan:**
-_(fill in if any)_
+- MUI replaced by Tailwind CSS (user-confirmed decision, CLAUDE.md §2 updated accordingly).
 
 ---
 
@@ -72,18 +153,71 @@ _(fill in if any)_
 
 **Goal:** S3 upload, async chunking pipeline, pgvector storage, hybrid search endpoint.
 
-**Status:** Not started
+**Status:** ✅ Complete — all services healthy, end-to-end upload→ingest→search verified.
 
 **What was built:**
-- [ ] S3 upload endpoint, returns presigned URL or job ID
-- [ ] Async ingestion job: text extraction → chunking → embedding → pgvector
-- [ ] documents, chunks, embeddings, ingestion_jobs tables
-- [ ] /search endpoint: hybrid vector + full-text, RRF merge
-- [ ] HNSW index on embedding column
-- [ ] Emits document.ingested via outbox
+- [x] Infrastructure: `pgvector/pgvector:pg16` image, MinIO (local S3), Ollama (local LLM/embeddings)
+- [x] `documents`, `document_chunks`, `chunk_embeddings` (vector(768) + HNSW index), `ingestion_jobs`, `outbox_events` tables (Flyway V1–V4)
+- [x] S3StorageService — AWS SDK v2, MinIO-compatible via endpoint override + forcePathStyle
+- [x] IngestionService — `@Async("ingestionExecutor")`, Apache Tika PDF extraction, fixed-size chunking (2000 chars / 200 overlap), nomic-embed-text embeddings via Spring AI, JdbcTemplate JDBC for vector INSERT with `?::vector` cast
+- [x] SearchService — parallel vector cosine (`<=>`) + PostgreSQL full-text (`tsvector/tsquery`), RRF merge
+- [x] DocumentController: `POST /documents` (multipart upload), `GET /documents`, `GET /documents/{id}`, `DELETE /documents/{id}`
+- [x] SearchController: `POST /search`
+- [x] GatewayAuthenticationFilter, SecurityConfig (STATELESS, trusted gateway headers)
+- [x] OutboxEventPoller (`@Scheduled` 5s) for `document.ingested` event
+- [x] End-to-end verified: upload PDF → PENDING → PROCESSING → COMPLETED (1 chunk), search returns chunk with `similarityScore: 1.0`
 
 **Decisions made during implementation:**
-_(fill in when done)_
+
+1. **`pgvector/pgvector:pg16` image instead of `postgres:16-alpine`.**
+   - Standard postgres image doesn't include the pgvector binary.
+   - Switched to the official pgvector image which pre-installs the extension.
+   - Extension activated via separate `CREATE EXTENSION IF NOT EXISTS vector` in the DB init script.
+   - Interview answer: "pgvector is a Postgres extension that adds a native `vector` type and efficient ANN operators. The HNSW index makes similarity search O(log n) — critical for low-latency RAG retrieval."
+
+2. **MinIO as local S3 with endpoint override.**
+   - AWS SDK v2's `endpointOverride()` + `forcePathStyle(true)` routes all S3 calls to MinIO at `localhost:9000` locally.
+   - In production: remove the override, configure real AWS credentials — same Java code, zero changes.
+   - Interview answer: "The code is completely S3-agnostic. We test with MinIO locally for zero cloud cost. The abstraction is just a config property — that's why we use the SDK rather than raw HTTP calls."
+
+3. **Spring AI `EmbeddingModel` interface — no provider lock-in.**
+   - `IngestionService` and `SearchService` depend on `EmbeddingModel`, not `OllamaEmbeddingModel`.
+   - Switch from Ollama to OpenAI embeddings: change `spring.ai.ollama.*` to `spring.ai.openai.*` in application.yml. No Java changes.
+   - Interview answer: "Spring AI's abstraction layer is the core pattern here. The same embedding model interface works for Ollama locally and Claude/OpenAI in production. That's the same pattern as JPA — you write to the spec, swap the provider via config."
+
+4. **JdbcTemplate for vector INSERT, JPA for all other entities.**
+   - Hibernate 6 doesn't know how to map `float[]` to the pgvector `vector(768)` type.
+   - Solution: use `?::vector` PostgreSQL cast in a raw JdbcTemplate INSERT.
+   - All business entities (Document, DocumentChunk, etc.) still use JPA/Spring Data normally.
+   - Interview answer: "This is a targeted escape hatch — we use the right tool for each operation rather than forcing everything through one abstraction."
+
+5. **`TransactionSynchronizationManager.afterCommit()` to fire `@Async` ingestion.**
+   - Calling `ingestionService.ingest()` directly inside a `@Transactional` method races with the async thread — the thread can start before the transaction commits, making the entity invisible.
+   - Fixed by registering an `afterCommit` synchronization hook: async dispatch only fires after the enclosing transaction commits.
+   - Interview answer: "This is the async-before-commit race condition — a subtle bug where your async task can't see data that's still inside an uncommitted transaction. The fix is to hook into the transaction's afterCommit lifecycle."
+
+6. **`TransactionTemplate` for chunk + embedding writes inside `@Async`.**
+   - `@Modifying` repository methods require an active transaction.
+   - The `ingest()` method is `@Async` and not itself `@Transactional` (would hold the connection open during 30s+ of Ollama calls).
+   - Each chunk+embedding write is wrapped in its own `TransactionTemplate.execute()` — short transactions per chunk, not one transaction for the whole ingestion job.
+   - `saveAndFlush()` used (not `save()`) to force the chunk INSERT before the JDBC embedding insert — avoids FK violation when Hibernate batches the flush.
+   - Interview answer: "Long transactions are an anti-pattern in async work. We use short per-chunk transactions: save chunk, flush it, then insert the embedding. If ingestion fails mid-way, completed chunks are durable and the job can be retried from the failure point."
+
+7. **Fixed-size chunking with sentence-boundary detection.**
+   - Primary split at 2000 chars (~500 tokens). Tries to break at last `.` or `\n` within the final half of the window.
+   - 200-char overlap preserves context at boundaries.
+   - Forward-progress guard: if `nextStart <= currentStart`, the text is shorter than one overlap window — break to prevent infinite loop.
+   - Interview answer: "Fixed-size is defensible for MVP. The sentence-boundary refinement reduces semantic fragmentation at chunk edges. Overlap ensures a query that spans a boundary still finds relevant content."
+
+8. **HNSW index parameters: m=16, ef_construction=64.**
+   - `m` controls the number of bi-directional links per node (graph connectivity). Higher m → better recall, more memory.
+   - `ef_construction` controls the search width during index build. Higher → slower build, better recall.
+   - m=16, ef_construction=64 are the pgvector defaults — well-calibrated for 768-dim embeddings.
+   - Interview answer: "HNSW is a hierarchical graph structure that supports approximate nearest neighbor search in O(log n). The trade-off vs. exact search (IVFFlat) is build cost vs. query-time recall. For RAG, a few false negatives in retrieval are tolerable — low latency is not."
+
+**Deviations from plan:**
+- Spring AI artifact name changed from `spring-ai-ollama-spring-boot-starter` to `spring-ai-starter-model-ollama` in the 1.0.0 GA release. Updated pom.xml accordingly.
+- `CREATE EXTENSION vector` must be run manually after first DB volume creation if the init script was updated after the volume was initialized. Documented as a one-time `docker exec` step.
 
 **Deviations from plan:**
 _(fill in if any)_
@@ -94,23 +228,71 @@ _(fill in if any)_
 
 **Goal:** Spring AI + Claude/Ollama, RAG retrieval, SSE streaming, escalation logic.
 
-**Status:** Not started
+**Status:** ✅ Complete — SSE streaming verified end-to-end: tokens stream one-by-one, done event carries citations + escalation flag, outbox event written.
 
 **What was built:**
-- [ ] conversations + messages tables
-- [ ] POST /conversations/{id}/messages endpoint
-- [ ] Calls knowledge-service /search for RAG context
-- [ ] Prompt construction (system + context + history + user message)
-- [ ] Spring AI ChatClient call, SSE token streaming
-- [ ] Escalation logic (similarity threshold + model signal)
-- [ ] Emits chat.escalated via outbox
-- [ ] Ollama profile (local dev) + Claude profile (demo)
+- [x] `conversations`, `messages` (JSONB `source_chunks`), `outbox_events` tables (Flyway V1–V3)
+- [x] `POST /conversations` — create conversation; `GET /conversations` — paginated list; `GET /conversations/{id}` — full history
+- [x] `POST /conversations/{id}/messages` — SSE streaming endpoint (produces `text/event-stream`)
+- [x] `KnowledgeServiceClient` — `RestClient` POST `/search`, gracefully returns empty list on failure
+- [x] RAG prompt construction: numbered `[Source N]` blocks + conversation history (last 10) + user message
+- [x] `ChatClient.stream().content()` → `Flux<String>` subscribed with `SseEmitter.send()` per token
+- [x] Escalation heuristic: detects `"I don't have enough information"` in LLM response; sets conversation to ESCALATED; writes `chat.escalated` outbox event
+- [x] `StreamDoneEvent` (final `event: done`) carries `messageId`, `citations`, `escalated`, `escalatedTicketId`
+- [x] `OutboxEventPoller` (`@Scheduled` 5s) — logs + marks published; Kafka wiring in Phase 6
+- [x] `DelegatingSecurityContextAsyncTaskExecutor` wrapping chatExecutor — propagates Spring SecurityContext to `@Async` threads
+- [x] Ollama profile (docker): `llama3.2:1b` chat, `nomic-embed-text` embeddings; Claude profile: opt-in via `ANTHROPIC_API_KEY`
+- [x] GatewayAuthenticationFilter, SecurityConfig (STATELESS, trusted gateway headers)
+- [x] End-to-end verified: create conversation → send message → tokens stream via SSE → `event:done` with citations + `escalated:true`
 
 **Decisions made during implementation:**
-_(fill in when done)_
+
+1. **`SseEmitter` + `@Async` (Spring MVC) over WebFlux + `Flux<ServerSentEvent>`.**
+   - The rest of the service stack is Servlet-based (Spring MVC). Mixing WebFlux would require a full reactive stack or the gateway to handle both.
+   - `SseEmitter` is Spring MVC's async response mechanism. The controller returns the emitter immediately; an `@Async` thread drives the LLM stream and writes tokens through it.
+   - The servlet thread is released as soon as `chatService.streamChat()` is called — the async thread pool owns the connection from that point.
+   - Interview answer: "SSE is the right protocol for unidirectional LLM token streaming. It works over plain HTTP/1.1, has browser-native reconnect via `EventSource`, and doesn't need a full WebSocket handshake. Spring MVC's `SseEmitter` integrates with Tomcat's async processing so the servlet thread isn't blocked during generation."
+
+2. **`DelegatingSecurityContextAsyncTaskExecutor` for SecurityContext propagation.**
+   - `SecurityContextHolder` uses `ThreadLocal` by default. When `@Async` dispatches to a thread-pool thread, that thread starts with an empty `SecurityContext`.
+   - If the original request's filter chain clears the context (our `GatewayAuthenticationFilter.finally` block does), and Spring Security's `ExceptionTranslationFilter` runs on the async thread's cleanup path, you get spurious `AccessDeniedException` after the stream completes.
+   - Fix: wrap the executor with `DelegatingSecurityContextAsyncTaskExecutor` — it snapshots the SecurityContext at dispatch time and restores it on the async thread.
+   - Interview answer: "SecurityContext is ThreadLocal — async threads don't inherit it automatically. `DelegatingSecurityContextAsyncTaskExecutor` is Spring Security's built-in fix: it copies the context snapshot to the worker thread before executing the task."
+
+3. **`ChatClient.stream().content()` over `ChatModel.call()`.**
+   - `ChatModel.call()` blocks until the model finishes and returns the full response — unsuitable for streaming.
+   - `ChatClient.stream().content()` returns a `Flux<String>` (Reactor). We subscribe with three callbacks: `doOnNext` (append token + send SSE event), `doOnError` (complete emitter with error), `doOnComplete` (save assistant message + escalation + send `done` event).
+   - Interview answer: "Spring AI's `ChatClient.stream()` abstracts the streaming API of any provider. We get a `Flux<String>` regardless of whether the backend is Ollama or Claude — the same stream handling code works for both."
+
+4. **Three-part prompt structure: CONTEXT + HISTORY + USER.**
+   - CONTEXT: numbered `[Source N] (filename)\n<chunk content>` — numbered for citation mapping.
+   - HISTORY: last 10 messages in `ROLE: content` format, oldest-first for correct temporal order.
+   - USER: the current question.
+   - System prompt is sent via `.system()` separately so it doesn't take up RAG context space.
+   - Interview answer: "The numbering in [Source N] is the key design detail — it's what allows the UI to render inline citation chips that map back to the exact document chunk. The model is instructed to use this notation, and the frontend maps the number to the citation metadata in the `done` event."
+
+5. **Escalation is a heuristic, not a confidence score.**
+   - Detecting a specific phrase (`"I don't have enough information"`) the system prompt instructs the model to use is deterministic and debuggable.
+   - A confidence threshold on embedding similarity (e.g., `max(rrfScore) < 0.4`) is an alternative but can produce false positives when a document exists but doesn't fully answer the question.
+   - MVP choice: model-signal escalation. Both mechanisms can coexist in a later phase.
+   - Interview answer: "Heuristic escalation is intentional for v1. The model is grounded by the system prompt to use a specific phrase when it can't answer, so detection is deterministic. Threshold-based escalation on similarity score is a parallel signal we could add — they're complementary."
+
+6. **`llama3.2:1b` for dev instead of `3b` — memory budget constraint.**
+   - Docker Desktop is capped at 4 GB on an 8 GB Mac. With 10 services using ~2.5 GB, only ~1.3 GB remains for Ollama inference.
+   - `llama3.2:3b` (~2 GB loaded) OOM-kills the llama-server process. `llama3.2:1b` (~1.3 GB) fits within budget.
+   - **Permanent fix:** Docker Desktop → Settings → Resources → Memory → 6 GB. Leaves 2 GB for macOS, gives Docker 6 GB so all services + 3b model (or 1b) run comfortably.
+   - In production/demo: Claude API via `claude` Spring profile — no local model needed.
+   - Interview answer: "The model is a config swap. `OLLAMA_CHAT_MODEL=llama3.2:3b` upgrades quality on a machine with more Docker memory. For the interview demo we'll use the Claude API via the `claude` profile."
+
+7. **`Message.sourceChunks` as JSONB, not a join table.**
+   - Citations are a read-time concern — we never query `WHERE chunkId = ?` across messages.
+   - A join table would add a table + FK for data that's always accessed as a unit with its message.
+   - JSONB with `@JdbcTypeCode(SqlTypes.JSON)` maps directly to `List<CitationRef>` — Hibernate serializes/deserializes automatically.
+   - Interview answer: "JSONB is appropriate when the data is always accessed as a whole with its parent entity and you don't need to query individual items independently. Citations are a display artifact — they travel with the message, not independently."
 
 **Deviations from plan:**
-_(fill in if any)_
+- Model switched from `llama3.2:3b` to `llama3.2:1b` due to 4 GB Docker Desktop memory budget. Permanent fix is increasing Docker Desktop memory to 6 GB — documented above.
+- `escalatedTicketId` is `null` until Phase 6 wires Kafka so `ticket-service` can consume `chat.escalated` and write back the ticket ID.
 
 ---
 
