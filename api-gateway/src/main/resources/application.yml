@@ -17,6 +17,18 @@ spring:
   #   2. Validates every incoming JWT: signature, expiry, issuer
   #   3. Rotates keys automatically if Keycloak rotates them
   #
+  # jwk-set-uri vs issuer-uri are deliberately DIFFERENT env vars, not one
+  # shared KEYCLOAK_URL:
+  #   - jwk-set-uri is a server-to-server call the gateway makes itself — in
+  #     Docker it must use the internal service DNS name (http://keycloak:8080).
+  #   - issuer-uri validates the token's `iss` claim, which Keycloak stamps
+  #     with whatever host issued the token — every real client (the browser
+  #     SPA, this gateway's own token-based tests) gets tokens from Keycloak's
+  #     EXTERNALLY-exposed URL (http://localhost:8180), never the internal
+  #     one. Pointing issuer-uri at the internal hostname makes every
+  #     otherwise-valid token fail with "The iss claim is not valid" — the
+  #     internal/external hostnames must be allowed to differ.
+  #
   # INTERVIEW NOTE: We validate at the gateway only. Downstream services trust
   # X-User-Id / X-Tenant-Id headers injected by the gateway. This avoids N
   # redundant JWKS calls per request (one per service).
@@ -25,8 +37,8 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          jwk-set-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/tixolve/protocol/openid-connect/certs
-          issuer-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/tixolve
+          jwk-set-uri: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180}/realms/tixolve/protocol/openid-connect/certs
+          issuer-uri: ${KEYCLOAK_ISSUER_URL:http://localhost:8180}/realms/tixolve
 
   # ---------------------------------------------------------------------------
   # REDIS — Rate limiter backend
@@ -94,12 +106,19 @@ spring:
                 key-resolver: "#{@userKeyResolver}"
 
         # ── ticket-service ────────────────────────────────────────────────────
+        # StripPrefix=1 (not 2): TicketController is mapped at /tickets, so the
+        # route's own service-name segment IS the downstream resource path —
+        # unlike knowledge-service (/api/knowledge/** → /documents, /search) or
+        # chat-service (/api/chat/** → /conversations), where the downstream
+        # path differs from the route segment and StripPrefix=2 is correct.
+        # Stripping 2 here would forward /api/tickets/{id} as bare /{id},
+        # which doesn't match any TicketController mapping.
         - id: ticket-service
           uri: ${TICKET_SERVICE_URL:http://localhost:8082}
           predicates:
             - Path=/api/tickets/**
           filters:
-            - StripPrefix=2
+            - StripPrefix=1
             - name: RequestRateLimiter
               args:
                 redis-rate-limiter.replenishRate: 20
