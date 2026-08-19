@@ -1,6 +1,8 @@
 package com.tixolve.knowledge.service;
 
 import com.tixolve.knowledge.dto.response.ChunkResult;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.embedding.EmbeddingModel;
@@ -19,10 +21,18 @@ public class SearchService {
 
     private final EmbeddingModel embeddingModel;
     private final JdbcTemplate   jdbc;
+    private final Counter        searchRequests;
+    private final Counter        searchHits;
 
-    public SearchService(EmbeddingModel embeddingModel, JdbcTemplate jdbc) {
+    public SearchService(EmbeddingModel embeddingModel, JdbcTemplate jdbc, MeterRegistry meterRegistry) {
         this.embeddingModel = embeddingModel;
         this.jdbc           = jdbc;
+        this.searchRequests = Counter.builder("knowledge.search.requests")
+            .description("Hybrid search calls")
+            .register(meterRegistry);
+        this.searchHits     = Counter.builder("knowledge.search.hits")
+            .description("Hybrid search calls that returned at least one result — divide by knowledge_search_requests_total for hit rate")
+            .register(meterRegistry);
     }
 
     // ── Hybrid search: vector + keyword → RRF merge ───────────────────────────
@@ -33,13 +43,16 @@ public class SearchService {
 
     public List<ChunkResult> search(String query, String tenantId, int topK) {
         log.debug("Hybrid search: query='{}' tenantId='{}' topK={}", query, tenantId, topK);
+        searchRequests.increment();
 
         // Run both searches — in production these could be parallelized
         float[] queryVector   = embeddingModel.embed(query);
         List<ChunkResult> vectorResults  = vectorSearch(queryVector, tenantId, 20);
         List<ChunkResult> keywordResults = keywordSearch(query, tenantId, 20);
 
-        return reciprocalRankFusion(vectorResults, keywordResults, topK);
+        List<ChunkResult> merged = reciprocalRankFusion(vectorResults, keywordResults, topK);
+        if (!merged.isEmpty()) searchHits.increment();
+        return merged;
     }
 
     // ── Vector search: cosine similarity via pgvector <=> operator ────────────

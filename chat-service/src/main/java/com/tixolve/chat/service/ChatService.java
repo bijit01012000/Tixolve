@@ -10,6 +10,8 @@ import com.tixolve.chat.entity.enums.MessageRole;
 import com.tixolve.chat.exception.ConversationNotFoundException;
 import com.tixolve.chat.repository.*;
 import com.tixolve.chat.service.KnowledgeServiceClient.ChunkResult;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -38,6 +40,8 @@ public class ChatService {
     private final KnowledgeServiceClient knowledgeClient;
     private final ChatClient             chatClient;
     private final ObjectMapper           objectMapper;
+    private final Counter                messagesTotal;
+    private final Counter                messagesEscalated;
 
     @Value("${app.chat.system-prompt}")           private String systemPrompt;
     @Value("${app.chat.max-history-messages:10}") private int    maxHistory;
@@ -47,13 +51,20 @@ public class ChatService {
                        OutboxEventRepository outboxRepository,
                        KnowledgeServiceClient knowledgeClient,
                        ChatClient chatClient,
-                       ObjectMapper objectMapper) {
+                       ObjectMapper objectMapper,
+                       MeterRegistry meterRegistry) {
         this.conversationRepository = conversationRepository;
         this.messageRepository      = messageRepository;
         this.outboxRepository       = outboxRepository;
         this.knowledgeClient        = knowledgeClient;
         this.chatClient             = chatClient;
         this.objectMapper           = objectMapper;
+        this.messagesTotal          = Counter.builder("chat.messages")
+            .description("Assistant responses completed")
+            .register(meterRegistry);
+        this.messagesEscalated      = Counter.builder("chat.messages.escalated")
+            .description("Assistant responses that triggered escalation — divide by chat_messages_total for escalation rate")
+            .register(meterRegistry);
     }
 
     // ── Create / list / get ───────────────────────────────────────────────────
@@ -142,6 +153,8 @@ public class ChatService {
                 try {
                     String response = fullResponse.toString();
                     boolean escalate = shouldEscalate(response);
+                    messagesTotal.increment();
+                    if (escalate) messagesEscalated.increment();
 
                     // ── Step 5: Persist assistant message + outbox (if escalating) ──
                     List<Message.CitationRef> citationRefs = toCitationRefs(chunks);

@@ -5,6 +5,8 @@ import com.tixolve.knowledge.entity.*;
 import com.tixolve.knowledge.entity.enums.DocumentStatus;
 import com.tixolve.knowledge.entity.enums.JobStatus;
 import com.tixolve.knowledge.repository.*;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.apache.tika.Tika;
 import org.apache.tika.metadata.Metadata;
 import org.apache.tika.parser.AutoDetectParser;
@@ -38,6 +40,7 @@ public class IngestionService {
     private final JdbcTemplate           jdbc;
     private final ObjectMapper           objectMapper;
     private final TransactionTemplate    txTemplate;
+    private final Timer                  embeddingTimer;
 
     @Value("${app.ingestion.chunk-size:2000}")   private int chunkSize;
     @Value("${app.ingestion.chunk-overlap:200}")  private int chunkOverlap;
@@ -50,7 +53,8 @@ public class IngestionService {
                             EmbeddingModel embeddingModel,
                             JdbcTemplate jdbc,
                             ObjectMapper objectMapper,
-                            PlatformTransactionManager transactionManager) {
+                            PlatformTransactionManager transactionManager,
+                            MeterRegistry meterRegistry) {
         this.documentRepository = documentRepository;
         this.chunkRepository    = chunkRepository;
         this.jobRepository      = jobRepository;
@@ -60,6 +64,9 @@ public class IngestionService {
         this.jdbc               = jdbc;
         this.objectMapper       = objectMapper;
         this.txTemplate         = new TransactionTemplate(transactionManager);
+        this.embeddingTimer     = Timer.builder("knowledge.embedding.duration")
+            .description("Time to embed a single chunk via the EmbeddingModel")
+            .register(meterRegistry);
     }
 
     // ── Entry point: called from DocumentService after upload ────────────────
@@ -187,7 +194,7 @@ public class IngestionService {
             final int     chunkIndex = i;
 
             // Embedding outside transaction — Ollama call can be slow
-            float[] vector    = embeddingModel.embed(content);
+            float[] vector    = embeddingTimer.record(() -> embeddingModel.embed(content));
             String  vectorStr = toVectorString(vector);
 
             // Write chunk + embedding in a single short transaction.

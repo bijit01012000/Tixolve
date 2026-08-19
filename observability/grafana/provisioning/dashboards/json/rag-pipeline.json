@@ -1,0 +1,99 @@
+{
+  "title": "RAG Pipeline",
+  "uid": "tixolve-rag-pipeline",
+  "tags": ["tixolve", "rag"],
+  "timezone": "browser",
+  "editable": true,
+  "time": { "from": "now-1h", "to": "now" },
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Ingestion queue depth (knowledge-service)",
+      "description": "Jobs waiting for a free ingestionExecutor thread — a sustained non-zero value means ingestion throughput can't keep up with upload rate.",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "knowledge_ingestion_queue_depth", "legendFormat": "queue depth" }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Embedding latency (p50 / p95)",
+      "description": "Per-chunk EmbeddingModel call duration. Ollama locally, Claude in the claude profile.",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum(rate(knowledge_embedding_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p50"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(knowledge_embedding_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Retrieval hit rate",
+      "description": "Fraction of hybrid search calls that returned at least one chunk. A drop usually means either the corpus doesn't cover the query topic or the RRF merge is over-filtering.",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "max": 1, "min": 0 } },
+      "targets": [
+        {
+          "expr": "sum(rate(knowledge_search_hits_total[5m])) / sum(rate(knowledge_search_requests_total[5m]))",
+          "legendFormat": "hit rate"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Escalation rate (chat-service)",
+      "description": "Fraction of assistant responses that triggered the escalation heuristic. A sustained rise flags a knowledge-base coverage gap worth investigating.",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "max": 1, "min": 0 } },
+      "targets": [
+        {
+          "expr": "sum(rate(chat_messages_escalated_total[5m])) / sum(rate(chat_messages_total[5m]))",
+          "legendFormat": "escalation rate"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Search volume vs. hits",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        { "expr": "sum(rate(knowledge_search_requests_total[1m]))", "legendFormat": "requests/s" },
+        { "expr": "sum(rate(knowledge_search_hits_total[1m]))", "legendFormat": "hits/s" }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Ingestion jobs by status (from logs)",
+      "description": "IngestionService logs a line at each status transition — count them as a proxy until a dedicated status-transition counter is added.",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "loki", "uid": "Loki" },
+      "targets": [
+        {
+          "expr": "sum(count_over_time({service=\"knowledge-service\"} |= \"Ingestion completed\" [5m]))",
+          "legendFormat": "completed"
+        },
+        {
+          "expr": "sum(count_over_time({service=\"knowledge-service\"} |= \"Ingestion failed\" [5m]))",
+          "legendFormat": "failed"
+        }
+      ]
+    }
+  ]
+}
