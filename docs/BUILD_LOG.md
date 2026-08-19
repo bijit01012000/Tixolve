@@ -294,6 +294,14 @@ _(fill in if any)_
 - Model switched from `llama3.2:3b` to `llama3.2:1b` due to 4 GB Docker Desktop memory budget. Permanent fix is increasing Docker Desktop memory to 6 GB — documented above.
 - `escalatedTicketId` was `null` until Phase 6 wired Kafka so `ticket-service` could consume `chat.escalated` and write back the ticket ID — resolved, see Phase 6.
 
+**Known issue (found during Phase 9 metrics verification, not yet fixed):**
+- A slow response — cold Ollama model load (~30s for `tinyllama`) plus CPU-bound token generation on a constrained dev machine — can push past `ChatController`'s hardcoded 120s `SseEmitter` timeout. When that happens, the client gets a bare `403 Forbidden` instead of a clean timeout error.
+- Root cause: on timeout, Tomcat re-dispatches the request through the full servlet filter chain to produce the error response. Spring Security's `AuthorizationFilter` runs on that second pass, but `GatewayAuthenticationFilter` (a `OncePerRequestFilter`) does not re-run on async dispatches by default — and its `finally` block already cleared `SecurityContextHolder` right after the *first* pass returned (which happens almost immediately, since the controller returns the emitter before streaming even starts). The second pass sees no authentication and throws `AccessDeniedException`.
+- `DelegatingSecurityContextAsyncTaskExecutor` (AsyncConfig) does not cover this — it only propagates context onto the `@Async` worker thread at dispatch time; it doesn't affect Tomcat's separate async-timeout error dispatch back through the filter chain on a different thread.
+- Reproduced live with `LOGGING_LEVEL_COM_TIXOLVE_CHAT=DEBUG`: retrieval + streaming logs confirmed the request was processing normally and tokens were streaming correctly right up to the point a slow generation exceeded 120s.
+- Not fixed here — verifying a correct fix (e.g. an `AsyncListener` deferring context cleanup until the async request actually completes, checked against Spring's actual async-dispatch context propagation for `SseEmitter`/`ResponseBodyEmitter` specifically, which differs from the `Callable`/`DeferredResult` path `WebAsyncManagerIntegrationFilter` covers) needs a tighter feedback loop than a ~30-100s-per-attempt model cold-start cycle allows for right now. Flagging precisely rather than guessing at a fix.
+- Workaround: in `claude` profile / real Claude API, response latency is far more consistent and unlikely to approach 120s, so this mostly matters for local Ollama dev testing.
+
 ---
 
 ## Phase 6 — Kafka Wiring + Notification Service
@@ -369,11 +377,28 @@ _(fill in if any)_
 
 **Goal:** Prometheus + Grafana + Loki working, k6 load test, RAG-specific dashboards.
 
-**Status:** Not started
+**Status:** ✅ Complete — RAG-specific metrics instrumented and verified with real data, k6 suite calibrated against the live gateway, two real auth/routing bugs found and fixed along the way.
 
 **What was built:**
-- [ ] Prometheus scrape config for all services
-- [ ] Grafana dashboards: request rate, p95 latency, error rate, JVM heap, HikariCP
-- [ ] RAG dashboard: ingestion queue depth, embedding latency, retrieval hit rate, escalation rate
-- [ ] Loki + Promtail: structured log aggregation
-- [ ] k6 load test script
+- [x] Prometheus scrape config for all services (Phase 7)
+- [x] Grafana dashboards: request rate, p95 latency, error rate, JVM heap, HikariCP (Phase 7 "Platform Overview")
+- [x] RAG dashboard: ingestion queue depth, embedding latency, retrieval hit rate, escalation rate (`observability/grafana/provisioning/dashboards/json/rag-pipeline.json`)
+- [x] Loki + Promtail: structured log aggregation (Phase 7)
+- [x] k6 load test scripts: `load-testing/core-load-test.js` (tickets + search, ramped VUs) and `load-testing/ai-load-test.js` (chat, 1 VU by design — see `load-testing/README.md` for why)
+
+**RAG metrics added (Micrometer, custom):**
+- `knowledge_ingestion_queue_depth` — a `Gauge` over `ingestionExecutor`'s `ThreadPoolExecutor` queue size (`knowledge-service/.../config/MetricsConfig.java`). Real signal, not a proxy: it's the actual queue backing the `@Async` ingestion pipeline.
+- `knowledge_embedding_duration_seconds` — a `Timer` wrapping the `embeddingModel.embed()` call in `IngestionService`. Verified live: 2 chunks embedded, `max=78s` (cold Ollama model load), confirming the histogram buckets capture real variance, not just fast-path noise.
+- `knowledge_search_requests_total` / `knowledge_search_hits_total` — counters in `SearchService`; hit rate = hits/requests. Verified live via a real hybrid search returning 3 results.
+- `chat_messages_total` / `chat_messages_escalated_total` — counters in `ChatService`, incremented in the SSE stream's `doOnComplete`. Registration and correct code path verified (server-side DEBUG logging confirmed retrieval + token streaming executing correctly), but a non-zero live value wasn't captured in this session — `tinyllama` on this machine takes long enough (cold-load ~30s plus slow CPU token generation) that repeated verification attempts kept exceeding reasonable iteration time. Not a metrics bug; see the "Known issue" note under Phase 5 for the related SSE-timeout finding.
+
+**Two real bugs found and fixed** (found while pointing the k6 scripts at the actual gateway with a real Keycloak JWT — every prior verification in this project had authenticated services directly with trusted headers, bypassing the gateway's own JWT validation entirely):
+1. **Gateway JWT validation rejected every real token.** `jwk-set-uri` and `issuer-uri` both read from one `KEYCLOAK_URL` env var pointed at the internal Docker hostname (`http://keycloak:8080`). JWKS fetch is a server-to-server call and correctly needs that internal address — but `issuer-uri` validates the token's `iss` claim, which Keycloak always stamps with whatever host actually issued it. Every real client (the browser SPA, k6) gets tokens from Keycloak's externally-exposed URL (`http://localhost:8180`), so 100% of real authenticated requests through the gateway failed with `WWW-Authenticate: Bearer error="invalid_token", error_description="The iss claim is not valid"`. This means the core auth flow — SPA login → gateway → downstream services — has likely never actually worked outside of tests that call services directly. Fixed by splitting into `KEYCLOAK_INTERNAL_URL` (JWKS) and `KEYCLOAK_ISSUER_URL` (issuer validation), decoupled in both `api-gateway/application.yml` and `docker-compose.yml`.
+2. **`/api/tickets/**` routing forwarded an empty path.** `StripPrefix=2` strips both `api` and `tickets` segments. That's correct for knowledge-service (`/api/knowledge/search` → `/search`, a different downstream path than the route's service-name segment) and chat-service (`/api/chat/conversations` → `/conversations`), but `TicketController` is mapped at `/tickets` — the same segment the route itself uses — so stripping 2 forwarded a bare `/`, matching nothing. Every gateway-routed ticket request 500'd. Fixed to `StripPrefix=1`.
+
+Both verified end-to-end afterward: real Keycloak token → gateway → ticket-service (full CRUD, 200/201s) and → knowledge-service (search, 200) and → chat-service (conversation creation, 201).
+
+**k6 calibration:** `core-load-test.js` thresholds (`p(95)<800ms` for ticket CRUD, `p(95)<20000ms` for search — wide because it calls `embeddingModel.embed()` and tracks Ollama's speed, not gateway/DB overhead) pass cleanly against the full stack running standalone. They failed when run alongside several extra debug containers from earlier investigation in this same session — that's real resource contention on a loaded laptop, not a script or threshold problem; confirmed by a clean re-run after freeing that headroom.
+
+**Deviations from plan:**
+- The RAG dashboard's "Ingestion jobs by status" panel counts log lines via Loki (`count_over_time({service="knowledge-service"} |= "Ingestion completed"} [5m])`) rather than a dedicated status-transition counter — a reasonable proxy for now, called out as a possible follow-up in the dashboard JSON's own description field.
