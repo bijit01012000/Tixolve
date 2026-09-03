@@ -10,3 +10,4 @@ frontend/dist/
 .idea/
 *.iml
 .DS_Store
+.playwright-mcp/

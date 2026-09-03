@@ -167,6 +167,16 @@ spring:
             - Path=/ws/**
 
 # ---------------------------------------------------------------------------
+# CORS
+# Origins the SPA may call the gateway from. Consumed by SecurityConfig's CORS
+# configuration source — the one that actually answers browser preflights
+# (see the CORS note in SecurityConfig). Keep the globalcors block above in sync.
+# ---------------------------------------------------------------------------
+app:
+  cors:
+    allowed-origins: http://localhost:5173,http://localhost:3000
+
+# ---------------------------------------------------------------------------
 # SERVER
 # ---------------------------------------------------------------------------
 server:

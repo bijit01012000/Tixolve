@@ -1,12 +1,17 @@
 package com.tixolve.gateway.filter;
 
+import java.net.URI;
+
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
+import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
 
 /**
@@ -54,11 +59,35 @@ public class WebSocketTokenHeaderFilter implements WebFilter, Ordered {
             if (token != null && !token.isBlank()) {
                 ServerHttpRequest mutated = request.mutate()
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        // Strip the query token after promoting it. Two reasons:
+                        //  1. Spring Security's bearer converter rejects requests
+                        //     carrying BOTH a header token and a URI token
+                        //     ("Found multiple bearer tokens") — and it resolves
+                        //     the query param unconditionally, so no config can
+                        //     allow the pair.
+                        //  2. Defense-in-depth: the token must not be forwarded
+                        //     downstream in the URL (query strings leak into
+                        //     access logs on every hop).
+                        .uri(stripQueryParam(request.getURI(), TOKEN_PARAM))
                         .build();
                 return chain.filter(exchange.mutate().request(mutated).build());
             }
         }
 
         return chain.filter(exchange);
+    }
+
+    private URI stripQueryParam(URI uri, String name) {
+        MultiValueMap<String, String> params =
+                UriComponentsBuilder.fromUri(uri).build(true).getQueryParams();
+        if (!params.containsKey(name)) {
+            return uri;
+        }
+        MultiValueMap<String, String> stripped = new LinkedMultiValueMap<>(params);
+        stripped.remove(name);
+        return UriComponentsBuilder.fromUri(uri)
+                .replaceQueryParams(stripped)
+                .build(true)
+                .toUri();
     }
 }
