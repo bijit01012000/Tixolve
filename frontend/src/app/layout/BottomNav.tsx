@@ -16,7 +16,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed bottom-0 left-0 right-0 z-40 flex h-bottomnav border-t border-slate-lighter bg-paper sm:hidden"
+      className="fixed bottom-0 left-0 right-0 z-40 flex h-bottomnav border-t border-hairline bg-base sm:hidden"
     >
       {ITEMS.map(({ to, label, icon: Icon }) => {
         const active = to === '/' ? pathname === '/' : pathname.startsWith(to)

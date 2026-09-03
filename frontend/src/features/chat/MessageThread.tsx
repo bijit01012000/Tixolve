@@ -91,7 +91,7 @@ export function MessageThread({ conversationId }: { conversationId: string }) {
           {/* Conversation-level escalation banner — persists after refetch, since
               a persisted message row doesn't carry the escalation flag itself. */}
           {conversation?.status === 'ESCALATED' && (
-            <div className="flex items-center gap-2 rounded-lg border border-amber/30 bg-amber/10 px-4 py-2.5 text-caption text-amber-dark">
+            <div className="flex items-center gap-2 rounded-lg border border-amber/30 bg-amber/10 px-4 py-2.5 text-caption text-amber">
               <AlertTriangle size={14} className="flex-shrink-0" aria-hidden="true" />
               <span className="flex-1">
                 This conversation was escalated to a support ticket.
@@ -120,7 +120,7 @@ export function MessageThread({ conversationId }: { conversationId: string }) {
               <div className="rounded-xl bg-teal/10 p-4">
                 <Sparkles size={28} className="text-teal" aria-hidden="true" />
               </div>
-              <p className="text-subheading text-ink">Ask about your company knowledge</p>
+              <p className="text-subheading text-fg">Ask about your company knowledge</p>
               <p className="max-w-sm text-body text-slate">
                 Answers are grounded in your uploaded documents, with numbered
                 citations you can expand to see the source.
@@ -151,7 +151,7 @@ export function MessageThread({ conversationId }: { conversationId: string }) {
       </div>
 
       {/* Composer */}
-      <div className="flex-shrink-0 border-t border-slate-lighter bg-paper px-4 py-3 sm:px-6">
+      <div className="flex-shrink-0 border-t border-hairline bg-base px-4 py-3 sm:px-6">
         <div className="mx-auto max-w-3xl">
           {isLocked ? (
             <p className="py-2 text-center text-caption text-slate">
@@ -168,10 +168,10 @@ export function MessageThread({ conversationId }: { conversationId: string }) {
                 aria-label="Message"
                 disabled={isStreaming}
                 className={clsx(
-                  'max-h-40 flex-1 resize-none rounded border border-slate-lighter bg-white px-3 py-2',
-                  'text-body text-ink placeholder:text-slate-light',
-                  'focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal',
-                  'disabled:bg-paper disabled:text-slate',
+                  'max-h-40 flex-1 resize-none rounded border border-hairline bg-surface px-3 py-2',
+                  'text-body text-fg placeholder:text-faint',
+                  'focus:border-teal/60 focus:outline-none focus:ring-2 focus:ring-teal/40 focus:shadow-glow',
+                  'disabled:bg-base disabled:text-faint',
                 )}
               />
               <Button
@@ -199,7 +199,7 @@ function MessageRow({ message }: { message: Message }) {
   if (message.role === 'USER') {
     return (
       <div className="flex justify-end gap-3">
-        <div className="max-w-[85%] rounded-lg rounded-tr-sm bg-teal px-4 py-2.5 text-body text-white">
+        <div className="max-w-[85%] rounded-lg rounded-tr-sm bg-teal-ghost px-4 py-2.5 text-body text-fg ring-1 ring-inset ring-teal/25">
           <p className="whitespace-pre-wrap leading-relaxed">{message.content}</p>
         </div>
         <Bubble icon={<User size={14} />} tone="user" />
@@ -223,8 +223,8 @@ function AssistantBubble({
   return (
     <div className="flex justify-start gap-3">
       <Bubble icon={<Sparkles size={14} />} tone="assistant" />
-      <div className="max-w-[85%] rounded-lg rounded-tl-sm border border-slate-lighter bg-white px-4 py-2.5">
-        <p className="whitespace-pre-wrap text-body leading-relaxed text-ink">
+      <div className="max-w-[85%] rounded-lg rounded-tl-sm border border-hairline bg-surface px-4 py-2.5">
+        <p className="whitespace-pre-wrap text-body leading-relaxed text-fg">
           {content}
           {streaming && (
             <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-teal align-middle" aria-hidden="true" />
@@ -234,7 +234,7 @@ function AssistantBubble({
         {!streaming && <CitationStrip citations={citations} />}
 
         {escalated && (
-          <div className="mt-2 flex items-center gap-2 rounded border border-amber/30 bg-amber/10 px-3 py-2 text-caption text-amber-dark">
+          <div className="mt-2 flex items-center gap-2 rounded border border-amber/30 bg-amber/10 px-3 py-2 text-caption text-amber">
             <AlertTriangle size={13} className="flex-shrink-0" aria-hidden="true" />
             <span className="flex-1">This was escalated to a support ticket.</span>
             {escalatedTicketId && (
@@ -257,7 +257,7 @@ function Bubble({ icon, tone }: { icon: React.ReactNode; tone: 'user' | 'assista
     <span
       className={clsx(
         'mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full',
-        tone === 'assistant' ? 'bg-teal/10 text-teal' : 'bg-slate-lighter text-slate',
+        tone === 'assistant' ? 'bg-teal-ghost text-teal' : 'bg-slate-lighter text-muted',
       )}
       aria-hidden="true"
     >

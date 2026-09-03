@@ -40,7 +40,7 @@ export function TicketsPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Page header */}
-      <div className="flex items-center justify-between gap-4 border-b border-slate-lighter px-6 py-4 flex-shrink-0">
+      <div className="flex items-center justify-between gap-4 border-b border-hairline px-6 py-4 flex-shrink-0">
         <div>
           <p className="text-caption text-slate">
             {data ? `${data.totalElements} ticket${data.totalElements !== 1 ? 's' : ''}` : ' '}
@@ -56,7 +56,7 @@ export function TicketsPage() {
       <div
         role="group"
         aria-label="Filter by status"
-        className="flex gap-1.5 overflow-x-auto px-6 py-3 border-b border-slate-lighter flex-shrink-0"
+        className="flex gap-1.5 overflow-x-auto px-6 py-3 border-b border-hairline flex-shrink-0"
       >
         {STATUS_FILTERS.map(({ value, label }) => (
           <button
@@ -67,7 +67,7 @@ export function TicketsPage() {
               focus-visible:ring-2 focus-visible:ring-teal focus-visible:outline-none
               ${status === value
                 ? 'bg-teal text-white shadow-sm'
-                : 'bg-slate-lighter text-slate hover:bg-slate-light/50 hover:text-ink'
+                : 'bg-slate-lighter text-slate hover:bg-slate-light/50 hover:text-fg'
               }
             `}
             aria-pressed={status === value}
@@ -82,7 +82,7 @@ export function TicketsPage() {
         {isLoading && (
           <div aria-busy="true" aria-label="Loading tickets">
             {/* Table header skeleton */}
-            <div className="hidden sm:grid grid-cols-[140px_1fr_100px_90px_140px] gap-4 px-6 py-2.5 border-b border-slate-lighter">
+            <div className="hidden sm:grid grid-cols-[140px_1fr_100px_90px_140px] gap-4 px-6 py-2.5 border-b border-hairline">
               {['ID', 'Subject', 'Status', 'Priority', 'Created'].map((h) => (
                 <Skeleton key={h} className="h-3 w-16 rounded" />
               ))}
@@ -120,7 +120,7 @@ export function TicketsPage() {
             <div className="hidden sm:block" role="table" aria-label="Tickets">
               <div
                 role="row"
-                className="grid grid-cols-[140px_1fr_120px_100px_150px_32px] gap-4 px-6 py-2.5 border-b border-slate-lighter"
+                className="grid grid-cols-[140px_1fr_120px_100px_150px_32px] gap-4 px-6 py-2.5 border-b border-hairline"
               >
                 {['Ticket ID', 'Subject', 'Status', 'Priority', 'Created', ''].map((h, i) => (
                   <span key={i} role="columnheader" className="text-caption font-medium text-slate">
@@ -133,11 +133,11 @@ export function TicketsPage() {
                   key={ticket.id}
                   to={`/tickets/${ticket.id}`}
                   role="row"
-                  className="grid grid-cols-[140px_1fr_120px_100px_150px_32px] gap-4 px-6 py-3 border-b border-slate-lighter items-center hover:bg-teal/5 transition-colors duration-100 group"
+                  className="grid grid-cols-[140px_1fr_120px_100px_150px_32px] gap-4 px-6 py-3 border-b border-hairline items-center hover:bg-teal/5 transition-colors duration-100 group"
                   aria-label={`Ticket ${formatId(ticket.id)}: ${ticket.subject}`}
                 >
                   <span role="cell" className="font-mono text-data text-slate">{formatId(ticket.id)}</span>
-                  <span role="cell" className="text-body text-ink font-medium truncate">{ticket.subject}</span>
+                  <span role="cell" className="text-body text-fg font-medium truncate">{ticket.subject}</span>
                   <span role="cell"><StatusBadge status={ticket.status} /></span>
                   <span role="cell"><PriorityBadge priority={ticket.priority} /></span>
                   <span role="cell" className="text-caption text-slate font-mono">
@@ -151,7 +151,7 @@ export function TicketsPage() {
             </div>
 
             {/* Mobile cards */}
-            <div className="sm:hidden flex flex-col divide-y divide-slate-lighter">
+            <div className="sm:hidden flex flex-col divide-y divide-hairline">
               {data!.content.map((ticket) => (
                 <Link
                   key={ticket.id}
@@ -159,7 +159,7 @@ export function TicketsPage() {
                   className="flex flex-col gap-2 p-4 hover:bg-teal/5 transition-colors"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="font-medium text-body text-ink truncate-2">{ticket.subject}</span>
+                    <span className="font-medium text-body text-fg truncate-2">{ticket.subject}</span>
                     <StatusBadge status={ticket.status} />
                   </div>
                   <div className="flex items-center gap-3">
@@ -178,7 +178,7 @@ export function TicketsPage() {
 
       {/* Pagination */}
       {data && data.totalPages > 1 && (
-        <div className="flex justify-center border-t border-slate-lighter px-6 py-3 flex-shrink-0">
+        <div className="flex justify-center border-t border-hairline px-6 py-3 flex-shrink-0">
           <Pagination page={page} totalPages={data.totalPages} onPage={setPage} />
         </div>
       )}

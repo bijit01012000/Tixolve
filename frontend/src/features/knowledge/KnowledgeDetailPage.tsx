@@ -12,9 +12,9 @@ import { useAuth } from '../auth/AuthProvider'
 
 function MetaRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-1 border-b border-slate-lighter py-3 last:border-0 sm:flex-row sm:items-center sm:gap-4">
+    <div className="flex flex-col gap-1 border-b border-hairline py-3 last:border-0 sm:flex-row sm:items-center sm:gap-4">
       <span className="w-28 flex-shrink-0 text-caption font-medium text-slate">{label}</span>
-      <span className="text-body text-ink">{children}</span>
+      <span className="text-body text-fg">{children}</span>
     </div>
   )
 }
@@ -51,7 +51,7 @@ export function KnowledgeDetailPage() {
       return (
         <div className="flex flex-col items-center gap-4 px-6 py-24 text-center">
           <p className="font-mono text-display text-slate-lighter">404</p>
-          <p className="text-subheading text-ink">Document not found</p>
+          <p className="text-subheading text-fg">Document not found</p>
           <Link to="/knowledge">
             <Button variant="secondary" size="sm"><ArrowLeft size={14} /> Back to knowledge base</Button>
           </Link>
@@ -71,7 +71,7 @@ export function KnowledgeDetailPage() {
     <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 animate-fade-in">
       <Link
         to="/knowledge"
-        className="mb-5 inline-flex items-center gap-1.5 rounded text-caption text-slate hover:text-ink focus-visible:ring-2 focus-visible:ring-teal"
+        className="mb-5 inline-flex items-center gap-1.5 rounded text-caption text-slate hover:text-fg focus-visible:ring-2 focus-visible:ring-teal"
       >
         <ArrowLeft size={13} aria-hidden="true" />
         Knowledge base
@@ -82,7 +82,7 @@ export function KnowledgeDetailPage() {
           <FileText size={22} className="text-teal" aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="break-words text-heading text-ink">{doc.filename}</h1>
+          <h1 className="break-words text-heading text-fg">{doc.filename}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <DocumentStatusBadge status={doc.status} />
             <span className="font-mono text-caption text-slate">{formatBytes(doc.fileSize)}</span>
@@ -106,7 +106,7 @@ export function KnowledgeDetailPage() {
         </div>
       )}
 
-      <div className="rounded-lg border border-slate-lighter bg-white p-5">
+      <div className="rounded-lg border border-hairline bg-surface p-5">
         <h2 className="mb-1 text-caption font-medium uppercase tracking-wide text-slate">Details</h2>
         <MetaRow label="Status"><DocumentStatusBadge status={doc.status} /></MetaRow>
         <MetaRow label="Chunks">
@@ -143,7 +143,7 @@ export function KnowledgeDetailPage() {
           </>
         }
       >
-        <p className="text-body text-ink">
+        <p className="text-body text-fg">
           Delete <span className="font-medium">{doc.filename}</span>?
         </p>
       </Modal>

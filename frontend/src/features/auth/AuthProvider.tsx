@@ -20,17 +20,27 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
+// keycloak-js throws if .init() is called twice — React StrictMode's dev-mode
+// double-mount used to trigger that. Module-level singleton guard: the first
+// init wins, the second mount reuses the same promise. No behavior change in prod.
+let initPromise: Promise<boolean> | null = null
+function initKeycloak() {
+  if (!initPromise) {
+    initPromise = keycloak.init({
+      onLoad:           'login-required',
+      pkceMethod:       'S256',
+      checkLoginIframe: false,
+    })
+  }
+  return initPromise
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser]         = useState<AuthUser | null>(null)
   const [isLoading, setLoading] = useState(true)
 
   useEffect(() => {
-    keycloak
-      .init({
-        onLoad:            'login-required',
-        pkceMethod:        'S256',
-        checkLoginIframe:  false,
-      })
+    initKeycloak()
       .then((authenticated) => {
         if (authenticated && keycloak.tokenParsed) {
           const parsed = keycloak.tokenParsed as Record<string, unknown>

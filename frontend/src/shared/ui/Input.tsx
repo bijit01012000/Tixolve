@@ -8,12 +8,14 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   helper?:  string
 }
 
+// Dark field: raised surface, hairline border, teal glow on focus.
 const inputBase = [
-  'w-full rounded border bg-white px-3 py-2 text-body text-ink',
-  'placeholder:text-slate-light',
-  'transition-colors duration-150',
-  'focus:outline-none focus:ring-2 focus:ring-teal focus:border-teal',
-  'disabled:bg-paper disabled:text-slate disabled:cursor-not-allowed',
+  'w-full rounded border bg-raised px-3 py-2 text-body text-fg',
+  'placeholder:text-faint',
+  'shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)]',
+  'transition-all duration-150',
+  'focus:outline-none focus:ring-2 focus:ring-teal/40 focus:border-teal/60',
+  'disabled:bg-surface disabled:text-faint disabled:cursor-not-allowed',
 ]
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
@@ -22,7 +24,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className="flex flex-col gap-1">
         {label && (
-          <label htmlFor={inputId} className="text-caption font-medium text-ink">
+          <label htmlFor={inputId} className="text-caption font-medium text-fg">
             {label}
           </label>
         )}
@@ -32,8 +34,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           className={clsx(
             inputBase,
             error
-              ? 'border-error focus:ring-error focus:border-error'
-              : 'border-slate-lighter',
+              ? 'border-error/60 focus:ring-error/40 focus:border-error'
+              : 'border-hairline',
             className,
           )}
           aria-invalid={!!error}
@@ -46,7 +48,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           </p>
         )}
         {!error && helper && (
-          <p id={`${inputId}-helper`} className="text-caption text-slate">
+          <p id={`${inputId}-helper`} className="text-caption text-muted">
             {helper}
           </p>
         )}
@@ -68,7 +70,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
     return (
       <div className="flex flex-col gap-1">
         {label && (
-          <label htmlFor={inputId} className="text-caption font-medium text-ink">
+          <label htmlFor={inputId} className="text-caption font-medium text-fg">
             {label}
           </label>
         )}
@@ -79,8 +81,8 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
             inputBase,
             'resize-none',
             error
-              ? 'border-error focus:ring-error focus:border-error'
-              : 'border-slate-lighter',
+              ? 'border-error/60 focus:ring-error/40 focus:border-error'
+              : 'border-hairline',
             className,
           )}
           aria-invalid={!!error}
@@ -92,7 +94,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           </p>
         )}
         {!error && helper && (
-          <p className="text-caption text-slate">{helper}</p>
+          <p className="text-caption text-muted">{helper}</p>
         )}
       </div>
     )

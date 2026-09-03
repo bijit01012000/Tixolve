@@ -13,26 +13,33 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    color-scheme: dark;
   }
 
   body {
-    @apply font-sans text-body text-ink bg-paper;
+    @apply font-sans text-body text-fg bg-base;
     margin: 0;
+  }
+
+  /* Teal selection — a small brand moment */
+  ::selection {
+    background: rgba(76, 165, 176, 0.28);
+    color: #fff;
   }
 
   /* Keyboard-only focus rings */
   :focus-visible {
-    @apply outline-none ring-2 ring-teal ring-offset-2;
+    @apply outline-none ring-2 ring-teal ring-offset-2 ring-offset-base;
   }
   :focus:not(:focus-visible) {
     outline: none;
   }
 
-  /* Custom scrollbar */
-  ::-webkit-scrollbar        { width: 6px; height: 6px; }
+  /* Custom scrollbar — dark, subtle */
+  ::-webkit-scrollbar        { width: 8px; height: 8px; }
   ::-webkit-scrollbar-track  { background: transparent; }
-  ::-webkit-scrollbar-thumb  { @apply bg-slate-lighter rounded-full; }
-  ::-webkit-scrollbar-thumb:hover { @apply bg-slate-light; }
+  ::-webkit-scrollbar-thumb  { background: rgba(255,255,255,0.12); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
 
   #root {
     min-height: 100vh;
@@ -44,9 +51,9 @@
     @apply rounded bg-slate-lighter;
     background-image: linear-gradient(
       90deg,
-      #E8EAED 25%,
-      #F0F1F3 50%,
-      #E8EAED 75%
+      rgba(255,255,255,0.05) 25%,
+      rgba(255,255,255,0.1) 50%,
+      rgba(255,255,255,0.05) 75%
     );
     background-size: 200% 100%;
     animation: shimmer 1.8s ease-in-out infinite;
@@ -57,6 +64,18 @@
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
+  }
+
+  /* Subtle ambient glow for hero/primary cards — top-edge sheen.
+     NOTE: implemented as a background gradient, NOT a mask-composite border:
+     -webkit-mask-composite hangs Chromium's compositor under headless
+     screenshot (frame never stabilizes). Keep it simple. */
+  .glow-top {
+    background-image: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.045),
+      rgba(255, 255, 255, 0) 42%
+    );
   }
 
   /* Visually hidden but accessible */

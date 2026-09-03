@@ -50,7 +50,7 @@ export function UploadDropzone() {
           'transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal',
           dragging
             ? 'border-teal bg-teal/5'
-            : 'border-slate-lighter bg-white hover:border-slate-light hover:bg-paper',
+            : 'border-hairline bg-surface hover:border-slate-light hover:bg-base',
           upload.isPending && 'cursor-wait opacity-70',
         )}
       >
@@ -61,7 +61,7 @@ export function UploadDropzone() {
             <UploadCloud size={24} className="text-teal" aria-hidden="true" />
           </span>
         )}
-        <span className="text-body font-medium text-ink">
+        <span className="text-body font-medium text-fg">
           {upload.isPending ? 'Uploading…' : 'Drop a PDF here or click to browse'}
         </span>
         <span className="text-caption text-slate">PDF only · up to 25 MB</span>

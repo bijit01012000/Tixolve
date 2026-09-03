@@ -1,5 +1,5 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { clsx } from 'clsx'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 
 interface PaginationProps {
   page:       number        // 0-indexed
@@ -34,12 +34,12 @@ export function Pagination({ page, totalPages, onPage }: PaginationProps) {
       aria-label={label}
       aria-current={active ? 'page' : undefined}
       className={clsx(
-        'inline-flex h-8 min-w-[2rem] items-center justify-center rounded px-2 text-body transition-colors duration-150',
+        'inline-flex h-8 min-w-[2rem] items-center justify-center rounded px-2 text-body transition-all duration-150',
         'focus-visible:ring-2 focus-visible:ring-teal focus-visible:outline-none',
         'disabled:opacity-40 disabled:cursor-not-allowed',
         active
-          ? 'bg-teal text-white font-medium'
-          : 'text-slate hover:bg-slate-lighter hover:text-ink',
+          ? 'bg-teal/15 text-teal font-semibold ring-1 ring-inset ring-teal/40'
+          : 'text-muted hover:bg-slate-lighter hover:text-fg',
       )}
     >
       {children}
@@ -51,7 +51,7 @@ export function Pagination({ page, totalPages, onPage }: PaginationProps) {
       {btn(false, page === 0, () => onPage(page - 1), <ChevronLeft size={14} />, 'Previous page')}
       {pages.map((p, i) =>
         p === '...'
-          ? <span key={`ellipsis-${i}`} className="px-1 text-slate text-body">…</span>
+          ? <span key={`ellipsis-${i}`} className="px-1 text-faint text-body">…</span>
           : btn(p === page, false, () => onPage(p), p + 1, `Page ${p + 1}`),
       )}
       {btn(false, page === totalPages - 1, () => onPage(page + 1), <ChevronRight size={14} />, 'Next page')}

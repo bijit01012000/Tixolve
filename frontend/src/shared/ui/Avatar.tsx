@@ -18,13 +18,13 @@ function initials(name: string) {
   return name.slice(0, 2).toUpperCase()
 }
 
-// Deterministic color from name
+// Deterministic muted-tint tiles that sit quietly on dark surfaces
 const COLORS = [
-  'bg-teal     text-white',
-  'bg-teal-dark text-white',
-  'bg-slate    text-white',
-  'bg-success  text-white',
-  'bg-info     text-white',
+  'bg-teal/20   text-teal   ring-1 ring-inset ring-teal/30',
+  'bg-slate/20  text-fg     ring-1 ring-inset ring-white/15',
+  'bg-success/20 text-success ring-1 ring-inset ring-success/30',
+  'bg-amber/20  text-amber  ring-1 ring-inset ring-amber/30',
+  'bg-error/20  text-error  ring-1 ring-inset ring-error/30',
 ]
 function colorFor(name: string) {
   let hash = 0

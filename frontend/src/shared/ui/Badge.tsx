@@ -15,29 +15,31 @@ interface BadgeProps {
   dot?:       boolean
 }
 
+// Dark-native status pills: ghost tint + colored text + hairline ring.
+// The dot carries the pure hue — the pill itself stays quiet.
 const variants: Record<BadgeVariant, string> = {
-  default: 'bg-slate-lighter text-slate-dark',
-  success: 'bg-success-light text-success-dark',
-  error:   'bg-error-light   text-error-dark',
-  warning: 'bg-warning-light text-warning-dark',
-  info:    'bg-info-light    text-info-dark',
-  neutral: 'bg-slate-lighter text-slate',
+  default: 'bg-slate-lighter text-muted ring-white/10',
+  success: 'bg-success-light text-success ring-success/25',
+  error:   'bg-error-light   text-error   ring-error/25',
+  warning: 'bg-warning-light text-warning ring-warning/25',
+  info:    'bg-info-light    text-info    ring-info/25',
+  neutral: 'bg-slate-lighter text-muted   ring-white/10',
 }
 
 const dotColors: Record<BadgeVariant, string> = {
-  default: 'bg-slate',
+  default: 'bg-muted',
   success: 'bg-success',
   error:   'bg-error',
-  warning: 'bg-amber',
-  info:    'bg-teal',
-  neutral: 'bg-slate-light',
+  warning: 'bg-warning',
+  info:    'bg-info',
+  neutral: 'bg-faint',
 }
 
 export function Badge({ variant = 'default', children, className, dot }: BadgeProps) {
   return (
     <span
       className={clsx(
-        'inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-caption font-medium font-mono',
+        'inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-caption font-medium font-mono ring-1 ring-inset',
         variants[variant],
         className,
       )}
@@ -58,18 +60,18 @@ type TicketStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED' | 'ESCALATED'
 type Priority     = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
 
 const statusConfig: Record<TicketStatus, { variant: BadgeVariant; label: string }> = {
-  OPEN:        { variant: 'neutral',  label: 'Open' },
-  IN_PROGRESS: { variant: 'info',     label: 'In Progress' },
-  RESOLVED:    { variant: 'success',  label: 'Resolved' },
-  CLOSED:      { variant: 'default',  label: 'Closed' },
-  ESCALATED:   { variant: 'warning',  label: 'Escalated' },
+  OPEN:        { variant: 'info',    label: 'Open' },
+  IN_PROGRESS: { variant: 'neutral', label: 'In Progress' },
+  RESOLVED:    { variant: 'success', label: 'Resolved' },
+  CLOSED:      { variant: 'default', label: 'Closed' },
+  ESCALATED:   { variant: 'warning', label: 'Escalated' },
 }
 
 const priorityConfig: Record<Priority, { variant: BadgeVariant; label: string }> = {
-  LOW:    { variant: 'neutral',  label: 'Low' },
-  MEDIUM: { variant: 'info',     label: 'Medium' },
-  HIGH:   { variant: 'warning',  label: 'High' },
-  URGENT: { variant: 'error',    label: 'Urgent' },
+  LOW:    { variant: 'neutral', label: 'Low' },
+  MEDIUM: { variant: 'info',    label: 'Medium' },
+  HIGH:   { variant: 'warning', label: 'High' },
+  URGENT: { variant: 'error',   label: 'Urgent' },
 }
 
 export function StatusBadge({ status }: { status: TicketStatus }) {

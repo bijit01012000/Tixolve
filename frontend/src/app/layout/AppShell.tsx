@@ -29,7 +29,7 @@ export function AppShell() {
   }, [isDesktop])
 
   return (
-    <div className="flex h-screen overflow-hidden bg-paper">
+    <div className="flex h-screen overflow-hidden bg-base">
       {/* Sidebar — hidden on mobile, icon-collapsed on tablet, full on desktop */}
       {isTablet && (
         <Sidebar collapsed={collapsed} />
@@ -55,11 +55,11 @@ export function AppShell() {
         position="bottom-right"
         toastOptions={{
           classNames: {
-            toast:       'font-sans text-body bg-white border border-slate-lighter shadow-modal rounded-md',
-            title:       'text-ink font-medium',
-            description: 'text-slate text-caption',
-            success:     '!border-success/20',
-            error:       '!border-error/20',
+            toast:       'font-sans text-body bg-surface border border-hairline shadow-pop rounded-md',
+            title:       'text-fg font-medium',
+            description: 'text-muted text-caption',
+            success:     '!border-success/30',
+            error:       '!border-error/30',
           },
           duration: 4000,
         }}

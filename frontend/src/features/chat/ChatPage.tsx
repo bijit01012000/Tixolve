@@ -29,13 +29,13 @@ export function ChatPage() {
       {/* Conversation list — persistent on desktop, drawer on mobile */}
       <aside
         className={clsx(
-          'flex w-72 flex-shrink-0 flex-col border-r border-slate-lighter bg-white',
+          'flex w-72 flex-shrink-0 flex-col border-r border-hairline bg-surface',
           'md:relative md:translate-x-0',
           'absolute inset-y-0 left-0 z-20 transition-transform duration-200',
           mobileListOpen ? 'translate-x-0 shadow-modal' : '-translate-x-full md:shadow-none',
         )}
       >
-        <div className="flex items-center justify-between gap-2 border-b border-slate-lighter px-4 py-3">
+        <div className="flex items-center justify-between gap-2 border-b border-hairline px-4 py-3">
           <span className="text-caption font-medium uppercase tracking-wide text-slate">
             Conversations
           </span>
@@ -75,7 +75,7 @@ export function ChatPage() {
                 <span className="flex items-center gap-2">
                   <span className={clsx(
                     'truncate text-body font-medium',
-                    active ? 'text-teal' : 'text-ink',
+                    active ? 'text-teal' : 'text-fg',
                   )}>
                     {c.title}
                   </span>
@@ -97,7 +97,7 @@ export function ChatPage() {
       {/* Mobile backdrop */}
       {mobileListOpen && (
         <div
-          className="absolute inset-0 z-10 bg-ink/30 md:hidden"
+          className="absolute inset-0 z-10 bg-black/30 md:hidden"
           onClick={() => setMobileListOpen(false)}
           aria-hidden="true"
         />
@@ -108,7 +108,7 @@ export function ChatPage() {
         {/* Mobile: open conversation list */}
         <button
           onClick={() => setMobileListOpen(true)}
-          className="flex items-center gap-2 border-b border-slate-lighter px-4 py-2 text-caption text-slate md:hidden"
+          className="flex items-center gap-2 border-b border-hairline px-4 py-2 text-caption text-slate md:hidden"
         >
           <PanelLeftOpen size={15} aria-hidden="true" />
           Conversations

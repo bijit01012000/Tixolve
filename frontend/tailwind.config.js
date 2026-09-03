@@ -5,30 +5,65 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Brand palette — from CLAUDE.md §10
-        ink:   '#14181F',
-        paper: '#F7F7F5',
+        // ── Surfaces (dark AI-native) ─────────────────────────────
+        base:    '#0C0F14',  // app background — near-black, blue undertone
+        surface: '#14181F',  // cards — the brand "ink" becomes the card surface
+        raised:  '#1A2029',  // elevated: hovers, popovers, table headers
+        ink:     '#090C10',  // deepest — sidebar shell
+
+        // ── Text ──────────────────────────────────────────────────
+        fg:      '#E9EBEE',  // primary text
+        muted:   '#9AA3AF',  // secondary text
+        faint:   '#666F7C',  // tertiary / disabled
+        paper:   '#0C0F14',  // legacy alias → base (kept for compatibility)
+
+        // ── Lines & overlays (no full white borders on dark) ───────
+        hairline: 'rgba(255,255,255,0.08)',
+        raise:    'rgba(255,255,255,0.05)',
+
+        // ── Brand palette — CLAUDE.md §10, dark-tuned accent ─────
         teal: {
-          DEFAULT: '#2E4B4F',
-          light:   '#3D6B71',
-          dark:    '#1E3337',
+          DEFAULT: '#4CA5B0',  // accent brightened for dark surfaces
+          light:   '#7BC7D2',  // hover / emphasis
+          dark:    '#2E4B4F',  // original deep teal — fills, tiles
+          ghost:   'rgba(76,165,176,0.12)', // tinted backgrounds
         },
         amber: {
-          DEFAULT: '#C97A3F',
-          light:   '#D9924F',
+          DEFAULT: '#E09656',  // status/priority accent, dark-tuned
+          light:   '#F0B077',
           dark:    '#A8632F',
+          ghost:   'rgba(224,150,86,0.12)',
         },
+
+        // ── Neutral scale ────────────────────────────────────────
         slate: {
-          DEFAULT: '#5B6470',
-          light:   '#8A939E',
-          lighter: '#E8EAED',
+          DEFAULT: '#9AA3AF',
+          light:   '#8A93A0',
+          lighter: 'rgba(255,255,255,0.06)',
           dark:    '#3D444F',
         },
-        // Semantic
-        success: { DEFAULT: '#3D8B5E', light: '#EDF7F2', dark: '#2A6142' },
-        error:   { DEFAULT: '#B93C3C', light: '#FCEAEA', dark: '#8B2C2C'  },
-        warning: { DEFAULT: '#C97A3F', light: '#FDF3EB', dark: '#A8632F'  },
-        info:    { DEFAULT: '#2E4B4F', light: '#EBF2F3', dark: '#1E3337'  },
+
+        // ── Semantic (dark-tuned: strong fg color + ghost bg) ─────
+        success: {
+          DEFAULT: '#4CAF7D',
+          light:   'rgba(76,175,125,0.12)',
+          dark:    '#2A6142',
+        },
+        error: {
+          DEFAULT: '#E06C5F',
+          light:   'rgba(224,108,95,0.12)',
+          dark:    '#8B2C2C',
+        },
+        warning: {
+          DEFAULT: '#E09656',
+          light:   'rgba(224,150,86,0.12)',
+          dark:    '#A8632F',
+        },
+        info: {
+          DEFAULT: '#4CA5B0',
+          light:   'rgba(76,165,176,0.12)',
+          dark:    '#1E3337',
+        },
       },
 
       fontFamily: {
@@ -54,15 +89,17 @@ export default {
       },
 
       boxShadow: {
-        card:  '0 1px 3px 0 rgba(20,24,31,0.08), 0 1px 2px -1px rgba(20,24,31,0.06)',
-        modal: '0 8px 32px 0 rgba(20,24,31,0.18)',
+        card:  '0 1px 2px 0 rgba(0,0,0,0.4), 0 4px 16px -4px rgba(0,0,0,0.5)',
+        modal: '0 8px 32px 0 rgba(0,0,0,0.6)',
+        pop:   '0 4px 24px -4px rgba(0,0,0,0.55)',
+        glow:  '0 0 0 1px rgba(76,165,176,0.25), 0 0 24px -6px rgba(76,165,176,0.45)',
       },
 
       spacing: {
-        sidebar:           '240px',
-        'sidebar-icon':    '64px',
-        topbar:            '56px',
-        bottomnav:         '60px',
+        sidebar:        '240px',
+        'sidebar-icon': '64px',
+        topbar:         '56px',
+        bottomnav:      '60px',
       },
 
       keyframes: {
@@ -82,13 +119,23 @@ export default {
           from: { opacity: '0', transform: 'scale(0.96)' },
           to:   { opacity: '1', transform: 'scale(1)'    },
         },
+        blink: {
+          '0%, 100%': { opacity: '1' },
+          '50%':      { opacity: '0' },
+        },
+        'pulse-dot': {
+          '0%, 100%': { opacity: '1', transform: 'scale(1)' },
+          '50%':      { opacity: '0.5', transform: 'scale(0.8)' },
+        },
       },
 
       animation: {
-        shimmer:        'shimmer 1.8s ease-in-out infinite',
-        'fade-in':      'fade-in 180ms ease-out both',
+        shimmer:         'shimmer 1.8s ease-in-out infinite',
+        'fade-in':       'fade-in 180ms ease-out both',
         'slide-in-right':'slide-in-right 200ms ease-out both',
-        'scale-in':     'scale-in 180ms ease-out both',
+        'scale-in':      'scale-in 180ms ease-out both',
+        blink:           'blink 1s step-end infinite',
+        'pulse-dot':     'pulse-dot 1.6s ease-in-out infinite',
       },
     },
   },

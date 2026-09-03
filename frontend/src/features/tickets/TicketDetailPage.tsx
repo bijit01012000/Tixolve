@@ -12,9 +12,9 @@ import { useAuth } from '../auth/AuthProvider'
 
 function MetaRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 py-3 border-b border-slate-lighter last:border-0">
+    <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 py-3 border-b border-hairline last:border-0">
       <span className="w-28 flex-shrink-0 text-caption font-medium text-slate">{label}</span>
-      <span className="text-body text-ink">{children}</span>
+      <span className="text-body text-fg">{children}</span>
     </div>
   )
 }
@@ -53,7 +53,7 @@ export function TicketDetailPage() {
       return (
         <div className="flex flex-col items-center justify-center gap-4 py-24 text-center px-6 animate-fade-in">
           <p className="text-display text-slate-lighter font-mono">404</p>
-          <p className="text-subheading text-ink">Ticket not found</p>
+          <p className="text-subheading text-fg">Ticket not found</p>
           <p className="text-body text-slate">This ticket may have been deleted or you don't have access.</p>
           <Link to="/tickets">
             <Button variant="secondary" size="sm">
@@ -80,7 +80,7 @@ export function TicketDetailPage() {
       {/* Back link */}
       <Link
         to="/tickets"
-        className="inline-flex items-center gap-1.5 text-caption text-slate hover:text-ink transition-colors mb-5 focus-visible:ring-2 focus-visible:ring-teal rounded"
+        className="inline-flex items-center gap-1.5 text-caption text-slate hover:text-fg transition-colors mb-5 focus-visible:ring-2 focus-visible:ring-teal rounded"
       >
         <ArrowLeft size={13} aria-hidden="true" />
         All tickets
@@ -92,7 +92,7 @@ export function TicketDetailPage() {
           <p className="font-mono text-data text-slate mb-1">
             #{ticket.id.slice(0, 8).toUpperCase()}
           </p>
-          <h1 className="text-display text-ink leading-snug">{ticket.subject}</h1>
+          <h1 className="text-display text-fg leading-snug">{ticket.subject}</h1>
           <div className="flex items-center gap-2 mt-3 flex-wrap">
             <StatusBadge status={ticket.status} />
             <PriorityBadge priority={ticket.priority} />
@@ -122,17 +122,17 @@ export function TicketDetailPage() {
 
         {/* Left: description */}
         <div className="flex flex-col gap-6">
-          <div className="rounded-lg border border-slate-lighter bg-white p-5">
+          <div className="rounded-lg border border-hairline bg-surface p-5">
             <h2 className="text-caption font-medium text-slate uppercase tracking-wide mb-3">Description</h2>
             {ticket.description ? (
-              <p className="text-body text-ink whitespace-pre-wrap leading-relaxed">{ticket.description}</p>
+              <p className="text-body text-fg whitespace-pre-wrap leading-relaxed">{ticket.description}</p>
             ) : (
               <p className="text-body text-slate italic">No description provided.</p>
             )}
           </div>
 
           {/* Timeline placeholder — will be filled with ticket_events in Phase 3 polish */}
-          <div className="rounded-lg border border-slate-lighter bg-white p-5">
+          <div className="rounded-lg border border-hairline bg-surface p-5">
             <h2 className="text-caption font-medium text-slate uppercase tracking-wide mb-4">Activity</h2>
             <div className="flex flex-col gap-3">
               <TimelineItem
@@ -159,7 +159,7 @@ export function TicketDetailPage() {
         </div>
 
         {/* Right: metadata */}
-        <div className="rounded-lg border border-slate-lighter bg-white p-5 h-fit">
+        <div className="rounded-lg border border-hairline bg-surface p-5 h-fit">
           <h2 className="text-caption font-medium text-slate uppercase tracking-wide mb-1">Details</h2>
           <MetaRow label="Status">
             <StatusBadge status={ticket.status} />
@@ -218,7 +218,7 @@ function TimelineItem({ icon, text, time }: { icon: React.ReactNode; text: strin
         {icon}
       </span>
       <div className="flex-1 min-w-0">
-        <p className="text-body text-ink">{text}</p>
+        <p className="text-body text-fg">{text}</p>
         <p className="text-caption font-mono text-slate">{time}</p>
       </div>
     </div>

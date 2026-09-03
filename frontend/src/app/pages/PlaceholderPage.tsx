@@ -21,10 +21,10 @@ export function PlaceholderPage({ page, phase }: Props) {
         <Icon size={32} aria-hidden="true" />
       </div>
       <div className="flex flex-col gap-2 max-w-sm">
-        <h1 className="text-heading text-ink">{title}</h1>
+        <h1 className="text-heading text-fg">{title}</h1>
         <p className="text-body text-slate">{description}</p>
       </div>
-      <div className="flex items-center gap-2 rounded-full border border-slate-lighter bg-paper px-4 py-2">
+      <div className="flex items-center gap-2 rounded-full border border-hairline bg-base px-4 py-2">
         <Construction size={14} className="text-slate" aria-hidden="true" />
         <span className="text-caption font-mono text-slate">Coming in Phase {phase}</span>
       </div>

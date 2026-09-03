@@ -47,7 +47,7 @@ export function KnowledgePage() {
         </p>
       </div>
 
-      <div className="flex-1 overflow-y-auto rounded-lg border border-slate-lighter bg-white">
+      <div className="flex-1 overflow-y-auto rounded-lg border border-hairline bg-surface">
         {isLoading && (
           <div aria-busy="true" aria-label="Loading documents">
             {Array.from({ length: 6 }).map((_, i) => <SkeletonRow key={i} />)}
@@ -71,7 +71,7 @@ export function KnowledgePage() {
         {!isLoading && !isError && documents.length > 0 && (
           <>
             {/* Desktop header */}
-            <div className="hidden grid-cols-[1fr_120px_90px_140px_40px] gap-4 border-b border-slate-lighter px-5 py-2.5 sm:grid">
+            <div className="hidden grid-cols-[1fr_120px_90px_140px_40px] gap-4 border-b border-hairline px-5 py-2.5 sm:grid">
               {['Document', 'Status', 'Chunks', 'Uploaded', ''].map((h, i) => (
                 <span key={i} className="text-caption font-medium text-slate">{h}</span>
               ))}
@@ -80,7 +80,7 @@ export function KnowledgePage() {
             {documents.map((doc) => (
               <div
                 key={doc.id}
-                className="grid grid-cols-1 gap-3 border-b border-slate-lighter px-5 py-3 last:border-0 sm:grid-cols-[1fr_120px_90px_140px_40px] sm:items-center sm:gap-4"
+                className="grid grid-cols-1 gap-3 border-b border-hairline px-5 py-3 last:border-0 sm:grid-cols-[1fr_120px_90px_140px_40px] sm:items-center sm:gap-4"
               >
                 <Link
                   to={`/knowledge/${doc.id}`}
@@ -88,7 +88,7 @@ export function KnowledgePage() {
                 >
                   <FileText size={16} className="flex-shrink-0 text-slate" aria-hidden="true" />
                   <span className="min-w-0">
-                    <span className="block truncate text-body font-medium text-ink group-hover:text-teal">
+                    <span className="block truncate text-body font-medium text-fg group-hover:text-teal">
                       {doc.filename}
                     </span>
                     <span className="font-mono text-[10px] text-slate">{formatBytes(doc.fileSize)}</span>
@@ -110,7 +110,7 @@ export function KnowledgePage() {
                 <span className="flex items-center justify-end gap-1">
                   <Link
                     to={`/knowledge/${doc.id}`}
-                    className="rounded p-1 text-slate hover:bg-slate-lighter hover:text-ink"
+                    className="rounded p-1 text-slate hover:bg-slate-lighter hover:text-fg"
                     aria-label={`Open ${doc.filename}`}
                   >
                     <ExternalLink size={14} aria-hidden="true" />
@@ -152,7 +152,7 @@ export function KnowledgePage() {
           </>
         }
       >
-        <p className="text-body text-ink">
+        <p className="text-body text-fg">
           Delete <span className="font-medium">{toDelete?.filename}</span>?
         </p>
       </Modal>

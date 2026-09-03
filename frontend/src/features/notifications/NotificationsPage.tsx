@@ -37,7 +37,7 @@ export function NotificationsPage() {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto rounded-lg border border-slate-lighter bg-white">
+      <div className="flex-1 overflow-y-auto rounded-lg border border-hairline bg-surface">
         {notifications.length === 0 ? (
           <EmptyState
             icon={Bell}
@@ -45,7 +45,7 @@ export function NotificationsPage() {
             body="You'll see live updates here when tickets are created, assigned, or change status."
           />
         ) : (
-          <ul className="divide-y divide-slate-lighter">
+          <ul className="divide-y divide-hairline">
             {notifications.map((n) => {
               const cfg = typeConfig[n.type] ?? { icon: Bell, label: 'Notification' }
               const Icon = cfg.icon
@@ -69,7 +69,7 @@ export function NotificationsPage() {
                         {formatDistanceToNow(parseISO(n.createdAt), { addSuffix: true })}
                       </span>
                     </div>
-                    <p className={clsx('mt-0.5 text-body', n.read ? 'text-slate' : 'text-ink')}>
+                    <p className={clsx('mt-0.5 text-body', n.read ? 'text-slate' : 'text-fg')}>
                       {n.message}
                     </p>
                   </div>

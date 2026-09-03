@@ -60,7 +60,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
     >
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-ink/50 backdrop-blur-sm animate-fade-in"
+        className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-fade-in"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -69,26 +69,27 @@ export function Modal({ open, onClose, title, description, children, footer, siz
       <div
         ref={panelRef}
         className={clsx(
-          'relative w-full bg-white rounded-lg shadow-modal animate-scale-in',
+          'relative w-full bg-surface rounded-lg shadow-pop animate-scale-in glow-top',
+          'border border-hairline',
           'flex flex-col max-h-[90vh]',
           sizes[size],
         )}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-lighter px-6 py-4">
+        <div className="flex items-start justify-between gap-4 border-b border-hairline px-6 py-4">
           <div>
-            <h2 id="modal-title" className="text-subheading text-ink">
+            <h2 id="modal-title" className="text-subheading text-fg">
               {title}
             </h2>
             {description && (
-              <p id="modal-desc" className="mt-0.5 text-caption text-slate">
+              <p id="modal-desc" className="mt-0.5 text-caption text-muted">
                 {description}
               </p>
             )}
           </div>
           <button
             onClick={onClose}
-            className="flex-shrink-0 rounded p-1 text-slate hover:text-ink hover:bg-slate-lighter transition-colors focus-visible:ring-2 focus-visible:ring-teal"
+            className="flex-shrink-0 rounded p-1 text-muted hover:text-fg hover:bg-slate-lighter transition-colors focus-visible:ring-2 focus-visible:ring-teal"
             aria-label="Close dialog"
           >
             <X size={16} aria-hidden="true" />
@@ -102,7 +103,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
 
         {/* Footer */}
         {footer && (
-          <div className="flex items-center justify-end gap-3 border-t border-slate-lighter px-6 py-4">
+          <div className="flex items-center justify-end gap-3 border-t border-hairline px-6 py-4">
             {footer}
           </div>
         )}

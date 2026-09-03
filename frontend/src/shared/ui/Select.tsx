@@ -16,7 +16,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
     return (
       <div className="flex flex-col gap-1">
         {label && (
-          <label htmlFor={inputId} className="text-caption font-medium text-ink">
+          <label htmlFor={inputId} className="text-caption font-medium text-fg">
             {label}
           </label>
         )}
@@ -25,11 +25,12 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             ref={ref}
             id={inputId}
             className={clsx(
-              'w-full appearance-none rounded border bg-white px-3 py-2 pr-8 text-body text-ink',
-              'transition-colors duration-150',
-              'focus:outline-none focus:ring-2 focus:ring-teal focus:border-teal',
-              'disabled:bg-paper disabled:text-slate disabled:cursor-not-allowed',
-              error ? 'border-error' : 'border-slate-lighter',
+              'w-full appearance-none rounded border bg-raised px-3 py-2 pr-8 text-body text-fg',
+              'shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)]',
+              'transition-all duration-150',
+              'focus:outline-none focus:ring-2 focus:ring-teal/40 focus:border-teal/60',
+              'disabled:bg-surface disabled:text-faint disabled:cursor-not-allowed',
+              error ? 'border-error/60' : 'border-hairline',
               className,
             )}
             aria-invalid={!!error}

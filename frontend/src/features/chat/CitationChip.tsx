@@ -38,13 +38,13 @@ export function CitationChip({ index, citation }: { index: number; citation: Cit
           role="tooltip"
           className={clsx(
             'absolute bottom-full left-1/2 z-20 mb-1.5 -translate-x-1/2',
-            'w-64 rounded-md border border-slate-lighter bg-white p-3 shadow-modal',
+            'w-64 rounded-md border border-hairline bg-surface p-3 shadow-modal',
             'animate-scale-in text-left',
           )}
         >
           <span className="mb-1.5 flex items-center gap-1.5">
             <FileText size={12} className="flex-shrink-0 text-teal" aria-hidden="true" />
-            <span className="truncate font-mono text-caption font-medium text-ink">
+            <span className="truncate font-mono text-caption font-medium text-fg">
               {citation.filename}
             </span>
           </span>
@@ -66,7 +66,7 @@ export function CitationChip({ index, citation }: { index: number; citation: Cit
 export function CitationStrip({ citations }: { citations: CitationRef[] }) {
   if (citations.length === 0) return null
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-slate-lighter/60 pt-2">
+    <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-hairline/60 pt-2">
       <span className="mr-0.5 text-[10px] font-mono uppercase tracking-wide text-slate">
         Sources
       </span>
