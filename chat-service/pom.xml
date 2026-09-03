@@ -84,6 +84,17 @@
             <artifactId>spring-ai-starter-model-anthropic</artifactId>
         </dependency>
 
+        <!-- ── Spring AI — OpenAI-compatible (OpenCode Zen gateway) ── -->
+        <!--
+            Zen exposes an OpenAI-compatible /v1/chat/completions endpoint, so
+            the standard OpenAI starter works with base-url pointed at Zen.
+            Activate the 'opencode' Spring profile to use it.
+        -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-model-openai</artifactId>
+        </dependency>
+
         <!-- ── Observability ──────────────────────────────────────────────── -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

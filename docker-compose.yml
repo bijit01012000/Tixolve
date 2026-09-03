@@ -195,6 +195,7 @@ services:
       TICKET_SERVICE_URL: http://ticket-service:8082
       KNOWLEDGE_SERVICE_URL: http://knowledge-service:8083
       CHAT_SERVICE_URL: http://chat-service:8084
+      NOTIFICATION_SERVICE_URL: http://notification-service:8085
       JAVA_TOOL_OPTIONS: "-Xms64m -Xmx320m"
     ports:
       - "8080:8080"                  # The ONE public port — all traffic enters here
@@ -386,18 +387,26 @@ services:
     container_name: tixolve-chat-service
     restart: unless-stopped
     environment:
-      SPRING_PROFILES_ACTIVE: docker
+      # Override to docker,opencode (Zen API) or docker,claude (Anthropic API)
+      # via CHAT_SPRING_PROFILES_ACTIVE in .env — defaults to local Ollama.
+      SPRING_PROFILES_ACTIVE: ${CHAT_SPRING_PROFILES_ACTIVE:-docker}
       SERVER_PORT: 8084
       DB_URL: jdbc:postgresql://postgres:5432/chat_db
       DB_USERNAME: tixolve
       DB_PASSWORD: tixolve_secret
       OLLAMA_BASE_URL: http://ollama:11434
       OLLAMA_CHAT_MODEL: tinyllama
+      OPENCODE_API_KEY: ${OPENCODE_API_KEY:-}
+      OPENCODE_CHAT_MODEL: ${OPENCODE_CHAT_MODEL:-deepseek-v4-flash-free}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_CHAT_MODEL: ${ANTHROPIC_CHAT_MODEL:-claude-haiku-4-5-20251001}
       KNOWLEDGE_SERVICE_URL: http://knowledge-service:8083
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       JAVA_TOOL_OPTIONS: "-Xms64m -Xmx384m"
-      # To switch to Anthropic API: set SPRING_PROFILES_ACTIVE=docker,claude
-      # and add env_file: [.env] with ANTHROPIC_API_KEY
+      # Provider profiles (set CHAT_SPRING_PROFILES_ACTIVE in .env):
+      #   docker              → local Ollama tinyllama (default, free)
+      #   docker,opencode     → OpenCode Zen API (needs OPENCODE_API_KEY in .env)
+      #   docker,claude       → Anthropic API (needs ANTHROPIC_API_KEY in .env)
     ports:
       - "8084:8084"
     depends_on:

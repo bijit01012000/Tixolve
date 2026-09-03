@@ -132,3 +132,29 @@ spring:
           model: ${ANTHROPIC_CHAT_MODEL:claude-haiku-4-5-20251001}
           temperature: 0.2
           max-tokens: 1024
+
+---
+# opencode profile — swap chat to OpenCode Zen (OpenAI-compatible model gateway)
+# Activate alongside docker: SPRING_PROFILES_ACTIVE=docker,opencode
+# Requires OPENCODE_API_KEY set in environment or .env file.
+# Spring AI 1.0 speaks /v1/chat/completions, so only Zen's chat-completions
+# models work here (GLM, Kimi, DeepSeek, MiniMax + free models) — NOT the
+# /responses models (GPT-5.x, Grok). Embeddings stay on Ollama regardless.
+spring:
+  config:
+    activate:
+      on-profile: opencode
+
+  autoconfigure:
+    exclude:
+      - org.springframework.ai.model.ollama.autoconfigure.OllamaChatAutoConfiguration
+      - org.springframework.ai.model.anthropic.autoconfigure.AnthropicChatAutoConfiguration
+  ai:
+    openai:
+      api-key: ${OPENCODE_API_KEY}
+      base-url: ${OPENCODE_BASE_URL:https://opencode.ai/zen}
+      chat:
+        options:
+          model: ${OPENCODE_CHAT_MODEL:deepseek-v4-flash-free}
+          temperature: 0.2
+          max-tokens: 1024
