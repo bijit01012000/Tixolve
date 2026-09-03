@@ -72,12 +72,23 @@
   ],
   "roles": {
     "realm": [
-      { "name": "ROLE_USER",  "description": "Standard user" },
-      { "name": "ROLE_AGENT", "description": "Support agent" },
-      { "name": "ROLE_ADMIN", "description": "Administrator" }
+      {
+        "name": "ROLE_USER",
+        "description": "Standard user"
+      },
+      {
+        "name": "ROLE_AGENT",
+        "description": "Support agent"
+      },
+      {
+        "name": "ROLE_ADMIN",
+        "description": "Administrator"
+      }
     ]
   },
-  "defaultRoles": ["ROLE_USER"],
+  "defaultRoles": [
+    "ROLE_USER"
+  ],
   "users": [
     {
       "username": "admin@tixolve.local",
@@ -86,9 +97,21 @@
       "lastName": "User",
       "enabled": true,
       "emailVerified": true,
-      "credentials": [{ "type": "password", "value": "Admin@123", "temporary": false }],
-      "realmRoles": ["ROLE_ADMIN"],
-      "attributes": { "tenant_id": ["tenant-default"] }
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Admin@123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ROLE_ADMIN"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "tenant-default"
+        ]
+      }
     },
     {
       "username": "agent@tixolve.local",
@@ -97,9 +120,21 @@
       "lastName": "Agent",
       "enabled": true,
       "emailVerified": true,
-      "credentials": [{ "type": "password", "value": "Agent@123", "temporary": false }],
-      "realmRoles": ["ROLE_AGENT"],
-      "attributes": { "tenant_id": ["tenant-default"] }
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Agent@123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ROLE_AGENT"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "tenant-default"
+        ]
+      }
     },
     {
       "username": "user@tixolve.local",
@@ -108,9 +143,22 @@
       "lastName": "User",
       "enabled": true,
       "emailVerified": true,
-      "credentials": [{ "type": "password", "value": "User@123", "temporary": false }],
-      "realmRoles": ["ROLE_USER"],
-      "attributes": { "tenant_id": ["tenant-default"] }
+      "credentials": [
+        {
+          "type": "password",
+          "value": "User@123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ROLE_USER"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "tenant-default"
+        ]
+      }
     }
-  ]
+  ],
+  "sslRequired": "none"
 }
