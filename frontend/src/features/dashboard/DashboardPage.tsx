@@ -136,32 +136,35 @@ export function DashboardPage() {
           </div>
         )}
 
-        {!isLoading && (recentData?.content.length ?? 0) > 0 && (
-          <div className="divide-y divide-hairline">
-            {recentData!.content.map((ticket) => (
-              <Link
-                key={ticket.id}
-                to={`/tickets/${ticket.id}`}
-                className="flex items-center gap-4 px-5 py-3.5 hover:bg-teal/5 transition-colors group"
-              >
-                <span className="font-mono text-data text-slate w-20 flex-shrink-0">
-                  #{ticket.id.slice(0, 8).toUpperCase()}
-                </span>
-                <span className="flex-1 text-body text-fg font-medium truncate">{ticket.subject}</span>
-                <StatusBadge status={ticket.status} />
-                <PriorityBadge priority={ticket.priority} />
-                <span className="hidden sm:block text-caption text-slate font-mono flex-shrink-0">
-                  {format(parseISO(ticket.createdAt), 'MMM d')}
-                </span>
-                <ArrowRight
-                  size={14}
-                  className="text-slate opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
-                  aria-hidden="true"
-                />
-              </Link>
-            ))}
-          </div>
-        )}
+          {!isLoading && (recentData?.content.length ?? 0) > 0 && (
+            <div className="divide-y divide-hairline">
+              {recentData!.content.map((ticket) => (
+                <Link
+                  key={ticket.id}
+                  to={`/tickets/${ticket.id}`}
+                  className="group flex flex-wrap items-center gap-x-4 gap-y-1.5 px-5 py-3.5 hover:bg-teal-ghost/60 transition-colors"
+                >
+                  <span className="hidden sm:block font-mono text-data text-muted w-20 flex-shrink-0">
+                    #{ticket.id.slice(0, 8).toUpperCase()}
+                  </span>
+                  {/* min-w keeps the subject on its own line when the row wraps on mobile */}
+                  <span className="flex-1 min-w-[55%] text-body text-fg font-medium truncate">{ticket.subject}</span>
+                  <span className="flex items-center gap-2 sm:ml-auto">
+                    <StatusBadge status={ticket.status} />
+                    <PriorityBadge priority={ticket.priority} />
+                  </span>
+                  <span className="hidden sm:block text-caption text-muted font-mono flex-shrink-0">
+                    {format(parseISO(ticket.createdAt), 'MMM d')}
+                  </span>
+                  <ArrowRight
+                    size={14}
+                    className="hidden sm:block text-muted opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
+                    aria-hidden="true"
+                  />
+                </Link>
+              ))}
+            </div>
+          )}
       </div>
 
       <CreateTicketModal open={createOpen} onClose={() => setCreateOpen(false)} />
