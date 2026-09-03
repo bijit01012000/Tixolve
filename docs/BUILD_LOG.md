@@ -402,3 +402,31 @@ Both verified end-to-end afterward: real Keycloak token → gateway → ticket-s
 
 **Deviations from plan:**
 - The RAG dashboard's "Ingestion jobs by status" panel counts log lines via Loki (`count_over_time({service="knowledge-service"} |= "Ingestion completed"} [5m])`) rather than a dedicated status-transition counter — a reasonable proxy for now, called out as a possible follow-up in the dashboard JSON's own description field.
+
+---
+
+## UI Revamp — Dark AI-Native Theme (post-Phase 9)
+
+**Goal:** Re-skin the entire frontend from flat-light-admin to a dark, AI-native aesthetic (Vercel/ChatGPT-inspired) — the frontend is the primary interview deliverable. Demo-critical pages (dashboard, tickets, chat, knowledge) hand-polished; the rest inherit the new theme via tokens.
+
+**Status:** ✅ Complete — verified live on the Dockerized stack (port 3000) with Playwright; production build passing; realistic demo data seeded.
+
+**What changed (frontend):**
+- **Token system re-mapped for dark-first** (tailwind.config.js): `base #0C0F14` (app bg), `surface #14181F` (cards — the brand "ink" becomes the card surface), `raised #1A2029`, `ink #090C10` (sidebar shell), `fg #E9EBEE` / `muted` / `faint` text scale, `hairline` / `raise` translucent lines, dark-tuned teal/amber accents + `ghost` tints, semantic colors re-tuned (ghost bg + bright text). Mechanical class replacements (`bg-white`→`bg-surface`, `text-ink`→`text-fg`, etc.) re-skinned every page at once.
+- **Primitives polished:** Button (primary = deep-teal fill with teal glow on hover; secondary/ghost/danger dark variants), Badge (ghost tint + hairline ring + colored dot — status is now instantly scannable), Input/Textarea/Select (raised fields, inset shadow, teal focus glow), Modal (surface + hairline + pop shadow), Pagination, Avatar (deterministic ghost-tint tiles), Empty/Error states.
+- **Shell:** Sidebar with glowing active indicator bar + gradient brand tile; glassy TopBar (`bg-base/80 backdrop-blur`); dark toasts.
+- **Chat:** user bubble re-tinted (teal-ghost, not solid bright teal), composer focus glow, streaming cursor, escalation banners readable on dark.
+- **New motion tokens:** `blink`, `pulse-dot`; index.css dark scrollbars, teal selection, dark skeleton shimmer.
+- **Fixed a real auth bug found on the way:** React StrictMode double-mount called `keycloak.init()` twice (throws in dev). Module-level single-init promise guard in AuthProvider.
+
+**Infrastructure bugs found & fixed while verifying the SPA→gateway→service path in a browser** (every prior verification hit REST directly; these were masked until the browser path was truly exercised):
+1. **Gateway CORS preflight was 401.** `globalcors` YAML runs at the handler level — AFTER Spring Security. Unauthenticated OPTIONS died with 401/no CORS headers, so the SPA could not call ANY API from the browser. Fix: explicit reactive `CorsConfigurationSource` + `.cors()` in the gateway security chain (origins via `app.cors.allowed-origins`).
+2. **Keycloak token endpoint demanded HTTPS.** Docker Desktop's host→container NAT began presenting a public-range source IP (172.65.x — not RFC-1918), so realm `sslRequired=external` blocked HTTP token issuance. Fix: `sslRequired=none` on the dev realm (runtime + `realm-export.json`), correct for a localhost-only dev realm.
+3. **`/ws/**` route pointed at localhost.** `NOTIFICATION_SERVICE_URL` was never added to api-gateway's compose env → connection refused inside the container. Fixed in docker-compose.
+4. **SockJS handshake 400 "Found multiple bearer tokens".** The `WebSocketTokenHeaderFilter` promotes the query token to an Authorization header (RFC 6750 §2.3), but Spring Security's converter resolves the query param *unconditionally* and rejects the pair. Fix: strip the `access_token` query param from the URI after promotion — also stops the token leaking downstream in URLs.
+
+**Data:** wiped 214 k6 load-test rows; seeded 14 realistic tickets across all statuses/priorities/assignees for demo.
+
+**Known issue (cosmetic, dev-only):** `.glow-top` originally used `-webkit-mask-composite`, which hangs Chromium's headless screenshot (frame never stabilizes). Replaced with a plain top-sheen gradient — visually equivalent. Documented in index.css.
+
+**Deviations from plan:** UI direction chosen by user: dark AI-native (option B) rather than light Linear-style; light theme remains a follow-up (CLAUDE.md §10 wants both — tokens are structured to allow a light variant later).
