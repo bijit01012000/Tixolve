@@ -43,13 +43,23 @@ spring:
 
   # ---------------------------------------------------------------------------
   # SPRING AI — defaults to Ollama (local dev, no API key needed).
-  # Activate 'claude' profile to swap to Anthropic API — zero code changes.
-  # Anthropic auto-config is excluded here so Spring doesn't see two ChatModel
-  # beans. The claude profile re-includes Anthropic and excludes Ollama chat.
+  # Activate 'claude' or 'opencode' profile to swap providers — zero code changes.
+  #
+  # ALL OpenAI auto-configs (chat, embedding, image, audio, moderation) are
+  # excluded in the base profile: the starter's audio/image/moderation models
+  # hard-require an api-key at bean creation, and we only want ONE ChatModel
+  # bean anyway. Each provider profile re-includes its own auto-config by
+  # replacing this list (profile lists replace, not merge).
   # ---------------------------------------------------------------------------
   autoconfigure:
     exclude:
       - org.springframework.ai.model.anthropic.autoconfigure.AnthropicChatAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiChatAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiEmbeddingAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiImageAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiAudioSpeechAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiAudioTranscriptionAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiModerationAutoConfiguration
   ai:
     ollama:
       base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
@@ -124,6 +134,7 @@ spring:
   autoconfigure:
     exclude:
       - org.springframework.ai.model.ollama.autoconfigure.OllamaChatAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiChatAutoConfiguration
   ai:
     anthropic:
       api-key: ${ANTHROPIC_API_KEY}

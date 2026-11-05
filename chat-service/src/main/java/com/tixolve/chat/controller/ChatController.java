@@ -46,7 +46,11 @@ public class ChatController {
         String tenantId = httpRequest.getHeader("X-Tenant-Id");
         String userId   = httpRequest.getHeader("X-User-Id");
 
-        SseEmitter emitter = new SseEmitter(120_000L); // 2-minute timeout
+        // 5-minute timeout — must cover slow local LLMs (cold model load +
+        // CPU-bound token generation). On timeout the async dispatch now
+        // rebuilds the SecurityContext (see GatewayAuthenticationFilter), so
+        // it surfaces as a clean connection close, not a 403.
+        SseEmitter emitter = new SseEmitter(300_000L);
         chatService.streamChat(id, request.content(), tenantId, userId, emitter);
         return emitter;
     }
