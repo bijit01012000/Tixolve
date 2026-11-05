@@ -1,0 +1,47 @@
+#cloud-config
+# =============================================================================
+# Oracle Cloud bootstrap for Tixolve (ARM A1 Always-Free)
+#
+# Use: instance "Create" wizard -> paste this as user-data (Cloud-init).
+# Runs ONCE on first boot. What it does:
+#
+#   1. Installs Docker Engine + compose plugin (official Docker repo, arm64)
+#   2. Fixes Oracle's infamous default iptables REJECT-all rule so the demo
+#      ports (3000 frontend / 8080 gateway / 8180 keycloak) answer externally.
+#      (The OCI Security List must ALSO allow them — it cannot be done from
+#      inside the VM.)
+#   3. Creates a docker daemon cap: default is unlimited; RAM is 24GB so we
+#      leave the daemon uncapped but keep the compose JVM caps untouched.
+#   4. Prints next steps.
+#
+# Idempotent: safe on re-run.
+# =============================================================================
+package_update: true
+packages:
+  - git
+  - curl
+  - jq
+  - netcat-openbsd
+
+runcmd:
+  # ---- Docker Engine + compose plugin -------------------------------------
+  - |
+    if ! command -v docker >/dev/null; then
+      curl -fsSL https://get.docker.com | sh
+    fi
+  - systemctl enable --now docker
+  - usermod -aG docker ubuntu 2>/dev/null || true
+
+  # ---- Port rules (Oracle ships a REJECT-all chain in iptables) ------------
+  - |
+    for p in 3000 8080 8180; do
+      iptables -I INPUT -p tcp --dport $p -j ACCEPT 2>/dev/null || true
+    done
+  - |
+    # Persist across reboots (Ubuntu box uses netfilter-persistent if present)
+    if command -v netfilter-persistent >/dev/null; then netfilter-persistent save; fi
+
+final_message: |
+  Tixolve bootstrap done.
+  NEXT: as user 'ubuntu', clone the repo, create .env, run ./scripts/deploy-oracle.sh
+  Remember: OCI Security List must also allow TCP 3000/8080/8180 from your IP.

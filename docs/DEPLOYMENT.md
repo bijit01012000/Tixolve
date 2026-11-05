@@ -76,9 +76,16 @@ docker compose exec ollama ollama pull nomic-embed-text
 
 ## 6. Target-specific notes
 
-### Oracle Cloud Always Free (ARM, 4 OCPU / 24GB)
-- Free forever; matches arm64 images natively. Signup needs a card and patience.
-- If security lists open 8080/8180/3000, use plain-URL mode above.
+### Oracle Cloud Always Free (ARM, 4 OCPU / 24GB) — fast path
+1. Create the A1 instance with `scripts/oracle/cloud-init.yml` pasted as user-data (installs Docker, opens instance-level iptables for 3000/8080/8180).
+2. In the OCI console (VNIC → subnet → Security List), add ingress rules for **TCP 3000 / 8080 / 8180** from your interview location's IP (or 0.0.0.0/0 for the demo day). The cloud-init script cannot do this — it's cloud-side only.
+3. SSH in, then three commands:
+   ```bash
+   git clone <your-repo-url> tixolve && cd tixolve
+   ./scripts/deploy-oracle.sh          # interactive: Zen key + origins → builds → seeds → smokes
+   ```
+4. Verify from your laptop that the public origins answer, then demo per §4.
+- Free forever; ARM matches Mac-built images. If signup fails, see Codespaces below.
 
 ### GitHub Codespaces (fallback — 120 core-h/month free)
 - Use a devcontainer with `privileged: true` (docker-in-docker), machine size ≥ 8GB.
