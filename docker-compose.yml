@@ -274,7 +274,7 @@ services:
   #   docker exec tixolve-minio-init sh -c 'aws --endpoint-url http://minio:9000 s3 ls'
   # ===========================================================================
   minio:
-    image: localstack/localstack:latest
+    image: localstack/localstack:4.0.3  # 2026.x images hard-exit without a license token; 4.0.3 still runs community S3 unauthenticated
     container_name: tixolve-minio
     restart: unless-stopped
     environment:
