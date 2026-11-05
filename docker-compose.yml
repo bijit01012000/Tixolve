@@ -115,6 +115,9 @@ services:
       KC_HOSTNAME_STRICT: "false"
       KC_HOSTNAME_STRICT_HTTPS: "false"
       KC_LOG_LEVEL: INFO
+      # Substituted into keycloak/realm-export.json at first-boot realm import.
+      # Remote deploys set PUBLIC_FRONTEND_URL in .env to the public SPA origin.
+      PUBLIC_FRONTEND_URL: ${PUBLIC_FRONTEND_URL:-http://localhost:3000}
     ports:
       - "8180:8080"                  # External 8180 → internal 8080
     volumes:
@@ -188,7 +191,11 @@ services:
       # claim every real token actually has, since clients always reach
       # Keycloak via this host-exposed URL) — see application.yml's comment.
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080
-      KEYCLOAK_ISSUER_URL: http://localhost:8180
+      # Issuer must be the PUBLICLY-exposed Keycloak URL — the iss claim in
+      # every real token validates against the URL clients actually reach.
+      KEYCLOAK_ISSUER_URL: ${PUBLIC_KEYCLOAK_URL:-http://localhost:8180}
+      # Browser origins allowed to call the gateway (see SecurityConfig)
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:3000}
       AUTH_SERVICE_URL: http://auth-service:8081
       REDIS_HOST: redis
       REDIS_PORT: 6379
@@ -251,54 +258,62 @@ services:
       - tixolve-network
 
   # ===========================================================================
-  # MINIO — Local S3-compatible object storage (Phase 4)
+  # MINIO -> LOCALSTACK (Sep 2026)
   #
-  # AWS SDK v2 in knowledge-service points to this endpoint locally.
-  # The same code runs against real S3 in production via a different
-  # endpoint config — zero code changes, only SPRING_PROFILES_ACTIVE changes.
+  # MinIO pulled their Docker Hub and quay.io images behind auth walls, so the
+  # local S3 stand-in is now LocalStack's community S3 emulation. Knowledge-
+  # service code is unchanged: AWS SDK v2 + endpoint override + path-style
+  # addressing — "http://minio:9000" still works because LocalStack's edge
+  # port is pinned to 9000 and the container keeps the `minio` name.
+  # Real AWS S3 in cloud deployments needs no override at all (same SDK).
   #
-  # INTERVIEW NOTE: MinIO is S3-API-compatible, so the AWS SDK works
-  # unchanged. We just override the endpoint URL and disable path-style
-  # addressing to match MinIO's virtual-host style.
+  # LocalStack accepts arbitrary SigV4 credentials; admin/admin_secret are
+  # kept purely so knowledge-service config is identical across environments.
   #
-  # Console: http://localhost:9001  (admin / admin_secret)
+  # Bucket CLI (mc equivalent):
+  #   docker exec tixolve-minio-init sh -c 'aws --endpoint-url http://minio:9000 s3 ls'
   # ===========================================================================
   minio:
-    image: minio/minio:latest
+    image: localstack/localstack:latest
     container_name: tixolve-minio
     restart: unless-stopped
-    command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER:     admin
-      MINIO_ROOT_PASSWORD: admin_secret
+      SERVICES: s3            # only S3 emulation — keeps the container light
+      EDGE_PORT: 9000         # listen on the port knowledge-service expects
+      GATEWAY_LISTEN: 0.0.0.0:9000
     ports:
-      - "9000:9000"   # S3 API
-      - "9001:9001"   # Web console
+      - "9000:9000"   # S3 API (previously MinIO's port — unchanged contract)
     volumes:
-      - minio-data:/data
+      - minio-data:/var/lib/localstack
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ["CMD", "curl", "-sf", "http://localhost:9000/_localstack/health"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 8
+      start_period: 15s
     networks:
       - tixolve-network
 
   # ===========================================================================
-  # MINIO INIT — Creates the documents bucket on first start
-  # Runs once, exits immediately after bucket creation.
+  # MINIO INIT — creates the documents bucket once S3 is up.
+  # amazon/aws-cli replaces minio/mc (which left Docker Hub with MinIO).
+  # Runs once, exits after bucket creation.
   # ===========================================================================
   minio-init:
-    image: minio/mc:latest
+    image: amazon/aws-cli:latest
     container_name: tixolve-minio-init
     depends_on:
       minio:
         condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_ENDPOINT_URL: http://minio:9000
     entrypoint: >
       /bin/sh -c "
-        mc alias set local http://minio:9000 admin admin_secret;
-        mc mb --ignore-existing local/tixolve-documents;
-        echo 'Bucket tixolve-documents ready.';
+        aws s3 mb s3://tixolve-documents 2>/dev/null;
+        aws s3 ls | grep -q tixolve-documents && echo 'Bucket tixolve-documents ready.';
       "
     networks:
       - tixolve-network
@@ -525,9 +540,11 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      # PUBLIC_* envs (see .env) — Vite inlines these at IMAGE BUILD time,
+      # so changing a public URL requires a frontend image rebuild.
       args:
-        VITE_API_URL: http://localhost:8080
-        VITE_KEYCLOAK_URL: http://localhost:8180
+        VITE_API_URL: ${PUBLIC_GATEWAY_URL:-http://localhost:8080}
+        VITE_KEYCLOAK_URL: ${PUBLIC_KEYCLOAK_URL:-http://localhost:8180}
         VITE_KEYCLOAK_REALM: tixolve
         VITE_KEYCLOAK_CLIENT: tixolve-spa
     container_name: tixolve-frontend
