@@ -1,0 +1,75 @@
+###############################################################################
+# TIXOLVE — remote demo overlay (HTTPS, single public origin)
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# scripts/deploy-oracle.sh sets COMPOSE_FILE in .env, so on the VM a plain
+# `docker compose ...` already includes this file.
+#
+# Why HTTPS is required and not cosmetic: keycloak-js uses the browser's Web
+# Crypto API for PKCE, and browsers only expose it on https:// or localhost.
+# Login over http://<vm-ip> therefore fails.
+#
+# Requires Docker Compose >= 2.24 (the !reset tag).
+###############################################################################
+
+volumes:
+  caddy-data:       # TLS certificates — keep, or redeploys hit CA rate limits
+  caddy-config:
+
+services:
+
+  # The only container reachable from the internet.
+  caddy:
+    image: caddy:2-alpine
+    container_name: tixolve-caddy
+    restart: unless-stopped
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?set PUBLIC_HOST in .env}
+    ports:
+      - "80:80"      # ACME challenge + redirect to HTTPS
+      - "443:443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - frontend
+      - api-gateway
+      - keycloak
+    networks:
+      - tixolve-network
+
+  keycloak:
+    environment:
+      # TLS ends at Caddy; Keycloak must still issue https:// URLs and `iss`.
+      KC_HOSTNAME_URL: https://${PUBLIC_HOST}
+      KC_PROXY_HEADERS: xforwarded
+    ports: !reset []
+
+  # Everything else is internal: dev publishes these ports, the demo must not
+  # (default passwords, and services that trust X-User-Id from the gateway).
+  frontend:
+    ports: !reset []
+  api-gateway:
+    ports: !reset []
+  auth-service:
+    ports: !reset []
+  ticket-service:
+    ports: !reset []
+  knowledge-service:
+    ports: !reset []
+  chat-service:
+    ports: !reset []
+  notification-service:
+    ports: !reset []
+  postgres:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  kafka:
+    ports: !reset []
+  minio:
+    ports: !reset []
+  ollama:
+    ports: !reset []

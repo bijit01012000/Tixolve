@@ -8,7 +8,7 @@
 
 ## 1. The three public URLs (the entire config surface)
 
-A browser only ever touches three hosts. Everything keys off these:
+A browser touches three URLs. Locally they are three ports; remotely they are one HTTPS origin (section 3):
 
 | `.env` var | Meaning | Flows into |
 |---|---|---|
@@ -28,33 +28,20 @@ Your Mac builds **arm64** images (Apple Silicon). Match the target:
 - **ARM VM (e.g. Oracle A1)** — compose `build` on the VM directly; multi-stage Dockerfiles compile there. Simplest and always correct.
 - **x86 VM** — same, or build once with `docker buildx build --platform linux/amd64` and push to a registry. Building on the target is simpler: `git clone` + `docker compose build`.
 
-## 3. Deploy checklist (any target)
+## 3. How a remote deploy is wired
 
-```bash
-# 1. Clone + configure
-git clone <repo> tixolve && cd tixolve
-cp .env .env.local 2>/dev/null || true   # .env is gitignored — create fresh
-cat >> .env <<'EOF'
-OPENCODE_API_KEY=<your-key>
-CHAT_SPRING_PROFILES_ACTIVE=docker,opencode
-OPENCODE_CHAT_MODEL=glm-5.2
-PUBLIC_FRONTEND_URL=https://<public-frontend-origin>
-PUBLIC_GATEWAY_URL=https://<public-gateway-origin>
-PUBLIC_KEYCLOAK_URL=https://<public-keycloak-origin>
-CORS_ALLOWED_ORIGINS=https://<public-frontend-origin>
-EOF
+`docker-compose.prod.yml` is an overlay on the dev compose file. It adds **Caddy** (automatic HTTPS) and unpublishes every other port, so only 80 and 443 are public. All three `PUBLIC_*` URLs are the same origin:
 
-# 2. Build + start (fresh volumes on a new host = realm imports with PUBLIC urls)
-docker compose up -d --build
+| Path | Goes to |
+|---|---|
+| `/realms/*`, `/resources/*` | Keycloak |
+| `/admin/*`, `/realms/master/*` | 404 (dev admin credentials, never exposed) |
+| `/api/*`, `/ws/*` | api-gateway |
+| everything else | frontend |
 
-# 3. Pull ONLY the embedding model (chat uses Zen)
-docker compose exec ollama ollama pull nomic-embed-text
+**HTTPS is required.** `keycloak-js` needs the browser's Web Crypto API for PKCE, which browsers only provide on `https://` or `localhost`. Login over `http://<vm-ip>` fails.
 
-# 4. Seed demo data (once healthy)
-./scripts/reseed-demo-data.sh
-```
-
-**Exposing ports:** for a quick demo, opening `8080` + `8180` + `3000` and using `http://<vm-ip>:PORT` URLs works as long as the three `PUBLIC_*` values match exactly what the browser uses. For a cleaner single-origin setup, put a reverse proxy (Caddy/nginx) in front with HTTPS and route `/` → frontend, `/api` + `/ws` → gateway, `/realms` + auth paths → Keycloak — then set all `PUBLIC_*` to the same origin. Plain HTTP works fine for the interview demo; HTTPS everywhere is the production story.
+`scripts/deploy-oracle.sh` writes `.env`, builds, starts, seeds and smoke-tests. It works on any Linux VM with Docker Compose 2.24+.
 
 ## 4. Smoke test (5 minutes, in order)
 
@@ -76,21 +63,29 @@ docker compose exec ollama ollama pull nomic-embed-text
 
 ## 6. Target-specific notes
 
-### Oracle Cloud Always Free (ARM, 4 OCPU / 24GB) — fast path
-1. Create the A1 instance with `scripts/oracle/cloud-init.yml` pasted as user-data (installs Docker, opens instance-level iptables for 3000/8080/8180).
-2. In the OCI console (VNIC → subnet → Security List), add ingress rules for **TCP 3000 / 8080 / 8180** from your interview location's IP (or 0.0.0.0/0 for the demo day). The cloud-init script cannot do this — it's cloud-side only.
-3. SSH in, then three commands:
+### Oracle Cloud Always Free (ARM)
+The A1 allowance was reportedly halved in June 2026 to **2 OCPU / 12GB**. Check the current limit in the console before sizing the VM. The stack is estimated (not measured) to need 6-8GB.
+
+1. Create an Ubuntu `VM.Standard.A1.Flex` instance (2 OCPU / 12GB, public IPv4, your SSH key). Under advanced options, paste `scripts/oracle/cloud-init.yml` as the cloud-init script.
+2. VNIC -> subnet -> Security List: add ingress rules for **TCP 80 and 443** from `0.0.0.0/0`. The certificate check comes from the internet, so do not limit port 80 to your own IP.
+3. SSH in as `ubuntu` and run:
    ```bash
-   git clone <your-repo-url> tixolve && cd tixolve
-   ./scripts/deploy-oracle.sh          # interactive: Zen key + origins → builds → seeds → smokes
+   cloud-init status --wait
+   git clone https://github.com/bijit01012000/Tixolve.git tixolve && cd tixolve
+   ./scripts/deploy-oracle.sh
    ```
-4. Verify from your laptop that the public origins answer, then demo per §4.
-- Free forever; ARM matches Mac-built images. If signup fails, see Codespaces below.
+   Press Enter at the hostname prompt to use a free `<ip>.sslip.io` name, or enter your own domain pointing at the VM.
+4. Demo per section 4.
+
+- **Changing the hostname** needs a fresh realm import: `docker compose down -v`, delete `.env`, re-run. This deletes all demo data.
+- **Free chat models change often.** The script tests the configured one. Re-check a few days before an interview.
+- **Demo logins are in this public repo**, so anyone with the URL can sign in. Run `docker compose stop` between demos.
+- Oracle can reclaim idle free VMs, so check that it is still running before an interview.
 
 ### GitHub Codespaces (fallback — 120 core-h/month free)
 - Use a devcontainer with `privileged: true` (docker-in-docker), machine size ≥ 8GB.
 - x86 — build images inside the codespace.
-- Set `PUBLIC_*` to the forwarded-port origins Keycloak will accept (`https://<codespace>-3000.app.github.dev` etc.). Each new codespace origin changes → keep the realm import on a fresh DB (always true in a codespace).
+- Uses the dev compose file (GitHub provides HTTPS). Set `PUBLIC_*` to the forwarded-port origins Keycloak will accept (`https://<codespace>-3000.app.github.dev` etc.). Each new codespace origin changes → keep the realm import on a fresh DB (always true in a codespace).
 
 ### Local dev reset (what happened once already)
 Docker Desktop can reset its data store (update/repair). On this repo the recovery path is exactly:

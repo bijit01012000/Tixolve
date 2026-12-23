@@ -166,6 +166,6 @@ spring:
       base-url: ${OPENCODE_BASE_URL:https://opencode.ai/zen}
       chat:
         options:
-          model: ${OPENCODE_CHAT_MODEL:deepseek-v4-flash-free}
+          model: ${OPENCODE_CHAT_MODEL:deepseek-v4.1-flash-free}
           temperature: 0.2
           max-tokens: 1024

@@ -1,0 +1,25 @@
+# Single public origin for the remote demo. Caddy obtains and renews the
+# certificate for PUBLIC_HOST automatically.
+{$PUBLIC_HOST} {
+	# Keycloak's admin console/API and master realm still use dev credentials,
+	# so they are never exposed. Admin access: docker exec on the VM.
+	@keycloakAdmin path /admin /admin/* /realms/master /realms/master/*
+	handle @keycloakAdmin {
+		respond 404
+	}
+
+	@keycloak path /realms/* /resources/*
+	handle @keycloak {
+		reverse_proxy keycloak:8080
+	}
+
+	# SSE chat streaming and the /ws upgrade both work without extra settings.
+	@gateway path /api/* /ws /ws/*
+	handle @gateway {
+		reverse_proxy api-gateway:8080
+	}
+
+	handle {
+		reverse_proxy frontend:80
+	}
+}

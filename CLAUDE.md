@@ -1,4 +1,8 @@
-# CLAUDE.md — AI-Powered Enterprise Knowledge & Support Platform
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+**Project:** Tixolve — AI-Powered Enterprise Knowledge & Support Platform
 
 This file gives Claude Code the full context of this project. Read this before making architectural decisions, generating code, or suggesting alternatives to what's documented here. Do not silently deviate from decisions marked **[LOCKED]** — if you think a locked decision is wrong, say so explicitly and explain why rather than quietly building something different.
 
@@ -56,7 +60,7 @@ An internal enterprise platform combining an AI knowledge assistant (RAG-based c
 Monorepo, one directory per service:
 
 ```
-knowledge-support-platform/
+Tixolve/                 (repo root; root pom.xml is the Maven parent for all services)
 ├── api-gateway/
 ├── auth-service/
 ├── knowledge-service/
@@ -177,18 +181,18 @@ frontend/src/
 │   ├── knowledge/       (queries → knowledge-service)
 │   ├── notifications/
 │   └── auth/
-├── shared/              (design tokens, MUI theme, reusable components)
+├── shared/              (design tokens via tailwind.config.js, ui/ primitives, lib/ axios + keycloak)
 ```
 
 **Design tokens [LOCKED]:**
 - Palette: `#14181F` (ink, dark surface) · `#F7F7F5` (paper, light bg) · `#2E4B4F` (deep teal, primary accent) · `#C97A3F` (warm amber — status/priority use only, not decorative) · `#5B6470` (neutral slate)
 - Type: IBM Plex Sans (UI/body), IBM Plex Mono (data — ticket IDs, timestamps, citation refs)
-- Border radius: 6px consistently (not MUI's default rounded-everything look)
+- Border radius: 6px consistently (not a rounded-everything look)
 - Signature element: numbered inline citation chips in chat that expand to show the source snippet — this is the one element worth extra polish.
 - Both light and dark themes required, driven by one shared token object (not just inverted colors — accent shifts slightly warmer in dark mode).
 - Responsive breakpoints: mobile <600px (bottom nav, single column, full-screen chat/ticket-detail), tablet 600–960px (icon sidebar), desktop >960px (full sidebar).
 
-**Do not default to MUI's stock theme (default purple/blue palette, default border radius, default Roboto-only typography) — always apply the tokens above.**
+**Never use stock/default palettes, radii or Roboto-only typography — always apply the tokens above (defined in `frontend/tailwind.config.js`).**
 
 ---
 
@@ -229,3 +233,47 @@ When I ask "what's next," default to the next unfinished item in this list unles
 ## 14. What to push back on
 
 If I ask for something that contradicts a **[LOCKED]** section above, don't just comply — point out the conflict first, then proceed only after I confirm. If I ask for a shortcut that would make an interview explanation harder to defend (e.g., "just let services share one database to save time"), say so explicitly before implementing it.
+
+---
+
+## 15. Commands
+
+No Maven wrapper, no CI workflows, and no automated tests exist yet (`spring-boot-starter-test` + Testcontainers BOM are wired in the root pom, but there are no test classes). Use a system `mvn` (Java 21).
+
+```bash
+# Full stack (Postgres+pgvector, Redis, Keycloak, LocalStack S3, Ollama, Kafka, all services, frontend)
+docker compose up -d --build
+docker compose up -d --build ticket-service          # rebuild/restart one service
+docker compose -f docker-compose.observability.yml up -d   # optional Prometheus/Grafana/Loki
+
+# Backend (from repo root — modules resolve via the parent pom)
+mvn -pl ticket-service -am clean package -DskipTests
+mvn -pl ticket-service test -Dtest=ClassName#method   # once tests exist
+mvn -pl ticket-service spring-boot:run -Dspring-boot.run.profiles=local  # run on host against compose infra
+
+# Frontend (frontend/)
+npm run dev     # Vite dev server
+npm run build   # tsc -b && vite build — the type-check gate
+npm run lint    # oxlint (not ESLint)
+
+# Load tests / demo data
+k6 run load-testing/core-load-test.js
+k6 run load-testing/ai-load-test.js      # 1 VU; slow on Ollama by design
+./scripts/reseed-demo-data.sh            # wipes k6 junk, seeds 14 demo tickets in ticket_db
+```
+
+Host ports: gateway 8080 (the only public API port), auth 8081, ticket 8082, knowledge 8083, chat 8084, notification 8085, frontend 3000, Keycloak 8180, Postgres **5433**, Kafka host listener **29092**, S3 9000, Ollama 11434.
+
+## 16. How the repo actually runs (non-obvious details)
+
+- **Spring profiles:** `docker` is set in compose; `local` targets compose infra from the host (Postgres 5433, Kafka 29092) but exists only in api-gateway, auth-service and ticket-service — knowledge-, chat- and notification-service have no `local` profile, so running them on the host needs env overrides. Schema is owned by Flyway (`src/main/resources/db/migration`), Hibernate is `ddl-auto: validate` — schema changes need a new `V<n>__*.sql`, never entity-only edits.
+- **Chat LLM provider** is chosen by `CHAT_SPRING_PROFILES_ACTIVE` in `.env`: `docker` (Ollama `tinyllama`, default), `docker,opencode` (OpenCode Zen API — used for remote demos), `docker,claude` (Anthropic, opt-in). Embeddings always use Ollama `nomic-embed-text` (768-dim — must match `embedding-dim` and the pgvector column).
+- **S3 is LocalStack 4.0.3** (compose service still named `minio`, port 9000); `minio-init` creates the bucket. Don't bump the LocalStack tag — 2026.x images exit without a license token.
+- **Dockerfiles build from the repo root context** and copy every module's `pom.xml` so Maven can resolve the reactor; a new module must be added to the root `<modules>` *and* to every Dockerfile's pom-copy list.
+- **Outbox** is implemented in ticket-, knowledge- and chat-service (`OutboxEvent` entity + `OutboxEventPoller`); follow that pattern for any new producer.
+- **Gateway routes:** `/api/auth|tickets|knowledge|chat/**` → services; `/ws/**` → notification-service (SockJS/STOMP; query-param token is promoted to a header and stripped by `WebSocketTokenHeaderFilter`). Gateway CORS is a reactive `CorsConfigurationSource` in the security chain (YAML `globalcors` runs after security and breaks preflight).
+- **Public URLs** (`PUBLIC_FRONTEND_URL`, `PUBLIC_GATEWAY_URL`, `PUBLIC_KEYCLOAK_URL`, `CORS_ALLOWED_ORIGINS`) drive Keycloak realm redirect URIs (substituted only at first realm import) and frontend `VITE_*` build args (baked at image build — rebuild the frontend image after changing them). See `docs/DEPLOYMENT.md`; `scripts/deploy-oracle.sh` + `scripts/oracle/cloud-init.yml` deploy the compose stack to an Oracle Cloud VM.
+- **Remote demo overlay:** `docker-compose.prod.yml` + `caddy/Caddyfile` put everything behind one HTTPS origin and unpublish all other ports. HTTPS is mandatory because keycloak-js PKCE needs Web Crypto. A new public path prefix must be added to the Caddyfile, otherwise it falls through to the SPA.
+- **Dev auth shortcut:** Keycloak realm (`keycloak/realm-export.json`) has `directAccessGrantsEnabled` on `tixolve-spa` and `sslRequired=none` — dev-only, used by k6.
+- **Frontend theme is dark-first** after the post-Phase-9 UI revamp (tokens re-mapped in `tailwind.config.js`: `base`, `surface`, `raised`, `fg`, `hairline`, …) — see `docs/BUILD_LOG.md`.
+- **Where to look:** `docs/BUILD_LOG.md` (phase status and bugs fixed), `docs/ARCHITECTURE.md`, `docs/KAFKA_EVENTS.md`, `docs/AI_RAG.md`, `docs/AUTH_SECURITY.md`, `docs/TRADEOFFS.md`.
