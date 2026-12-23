@@ -271,8 +271,9 @@ services:
   # LocalStack accepts arbitrary SigV4 credentials; admin/admin_secret are
   # kept purely so knowledge-service config is identical across environments.
   #
-  # Bucket CLI (mc equivalent):
-  #   docker exec tixolve-minio-init sh -c 'aws --endpoint-url http://minio:9000 s3 ls'
+  # Nothing survives a restart in the community edition, so a startup hook
+  # (scripts/localstack-create-bucket.sh) recreates the bucket. Uploaded originals
+  # are lost on restart, but search and chat keep working from Postgres.
   # ===========================================================================
   minio:
     image: localstack/localstack:4.0.3  # 2026.x images hard-exit without a license token; 4.0.3 still runs community S3 unauthenticated
@@ -286,36 +287,13 @@ services:
       - "9000:9000"   # S3 API (previously MinIO's port — unchanged contract)
     volumes:
       - minio-data:/var/lib/localstack
+      - ./scripts/localstack-create-bucket.sh:/etc/localstack/init/ready.d/create-bucket.sh:ro
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://localhost:9000/_localstack/health"]
       interval: 10s
       timeout: 5s
       retries: 8
       start_period: 15s
-    networks:
-      - tixolve-network
-
-  # ===========================================================================
-  # MINIO INIT — creates the documents bucket once S3 is up.
-  # amazon/aws-cli replaces minio/mc (which left Docker Hub with MinIO).
-  # Runs once, exits after bucket creation.
-  # ===========================================================================
-  minio-init:
-    image: amazon/aws-cli:latest
-    container_name: tixolve-minio-init
-    depends_on:
-      minio:
-        condition: service_healthy
-    environment:
-      AWS_ACCESS_KEY_ID: test
-      AWS_SECRET_ACCESS_KEY: test
-      AWS_DEFAULT_REGION: us-east-1
-      AWS_ENDPOINT_URL: http://minio:9000
-    entrypoint: >
-      /bin/sh -c "
-        aws s3 mb s3://tixolve-documents 2>/dev/null;
-        aws s3 ls | grep -q tixolve-documents && echo 'Bucket tixolve-documents ready.';
-      "
     networks:
       - tixolve-network
 
