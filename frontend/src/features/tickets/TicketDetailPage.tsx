@@ -16,8 +16,8 @@ import { useAuth } from '../auth/AuthProvider'
 function MetaRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 py-3 border-b border-hairline last:border-0">
-      <span className="w-28 flex-shrink-0 text-caption font-medium text-slate">{label}</span>
-      <span className="text-body text-fg">{children}</span>
+      <span className="w-24 flex-shrink-0 text-caption font-medium text-slate">{label}</span>
+      <div className="min-w-0 flex-1 text-body text-fg">{children}</div>
     </div>
   )
 }

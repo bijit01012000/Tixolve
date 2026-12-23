@@ -34,7 +34,7 @@ function SectionAnchorNav() {
   return (
     <nav
       aria-label="Architecture sections"
-      className="hidden lg:flex flex-col gap-0.5 sticky top-20 w-44 flex-shrink-0"
+      className="hidden xl:flex flex-col gap-0.5 sticky top-20 w-44 flex-shrink-0"
     >
       <p className="px-3 pb-2 text-[10px] font-mono uppercase tracking-widest text-slate/60">Sections</p>
       {SECTIONS.map(({ id, label }) => (
@@ -174,7 +174,7 @@ export function ArchitecturePage() {
     <div className="min-h-full bg-ink text-fg">
       {/* Hero */}
       <div className="border-b border-white/10 px-6 py-8">
-        <div className="max-w-5xl mx-auto">
+        <div className="max-w-6xl mx-auto">
           <div className="flex items-center gap-3 mb-3">
             <span className="font-mono text-caption text-amber">ADMIN ONLY</span>
             <span className="text-slate/40">·</span>
@@ -196,7 +196,7 @@ export function ArchitecturePage() {
       </div>
 
       {/* Body: sidebar nav + content */}
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 flex gap-8">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex gap-8">
         <SectionAnchorNav />
 
         <div className="flex-1 min-w-0 flex flex-col gap-12">
@@ -218,14 +218,14 @@ export function ArchitecturePage() {
           <section id="stack">
             <SectionTitle n="02" title="Technology Stack" />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <TechCard name="Spring Boot 3" version="Java 21" role="Backend framework for all 6 microservices. Virtual threads (Project Loom) for high-concurrency SSE streaming." tradeoff="vs. Quarkus: larger ecosystem, better Spring AI integration" />
+              <TechCard name="Spring Boot 3" version="Java 21" role="Backend framework for all 6 microservices. Chat streaming runs on its own thread pool, so slow LLM calls never block normal requests." tradeoff="vs. Quarkus: larger ecosystem, better Spring AI integration" />
               <TechCard name="Spring Cloud Gateway" role="Reactive API gateway — JWT validation via JWKS, per-user rate limiting via Redis token bucket, CORS in one place." tradeoff="vs. NGINX: JWT validation in Java without Lua scripting" />
               <TechCard name="Keycloak 24" role="OIDC identity provider — Authorization Code + PKCE for SPA. Self-hosted to avoid SaaS cost in demo; production would use Cognito." tradeoff="vs. Auth0/Cognito: zero per-MAU cost, full control over realm" />
               <TechCard name="PostgreSQL 16 + pgvector" role="Primary DB and vector store. Hybrid search: cosine similarity (pgvector HNSW) + tsvector full-text, merged via RRF." tradeoff="vs. Pinecone/Qdrant: no extra infra at this data volume; vectors co-located with metadata" />
-              <TechCard name="Apache Kafka" role="Async event bus for 4 topics. Outbox pattern on all producers — at-least-once delivery, consumer idempotency via processed-events table." tradeoff="vs. RabbitMQ: log retention + consumer group replay after downtime" />
+              <TechCard name="Apache Kafka" role="Async event bus for 4 topics. Outbox pattern on all producers — at-least-once delivery, idempotent consumers." tradeoff="vs. RabbitMQ: log retention + consumer group replay after downtime" />
               <TechCard name="Spring AI" role="LLM abstraction layer — same ChatClient code runs Ollama (dev) or Claude (demo). Config-only provider switch, zero code changes." tradeoff="vs. direct Claude SDK: programming to an interface, not an implementation" />
-              <TechCard name="Redis 7" role="Sliding-window rate limiter backend for api-gateway. Lua script executes atomically — no race between check-and-decrement." tradeoff="vs. in-memory: survives gateway restarts; shared across gateway replicas" />
-              <TechCard name="React 18 + Tailwind" role="SPA with TanStack Query for server state — auto-caching, deduplication, background refresh. Custom design system via Tailwind tokens." tradeoff="vs. Redux for server state: React Query is purpose-built; Redux adds boilerplate with no benefit" />
+              <TechCard name="Redis 7" role="Token-bucket rate limiter for the api-gateway. A Lua script checks and decrements atomically, so there is no race." tradeoff="vs. in-memory: survives gateway restarts; shared across gateway replicas" />
+              <TechCard name="React 19 + Tailwind" role="SPA with TanStack Query for server state — auto-caching, deduplication, background refresh. Custom design system via Tailwind tokens." tradeoff="vs. Redux for server state: React Query is purpose-built; Redux adds boilerplate with no benefit" />
             </div>
           </section>
 
@@ -239,12 +239,12 @@ export function ArchitecturePage() {
                   <FlowStep n={1} text="PDF uploaded → stored to S3 (raw archival), async ingestion job triggered via status flag" />
                   <FlowStep n={2} text="Text extracted → chunked at ~500 tokens with 50-token overlap (preserves context across chunk boundaries)" />
                   <FlowStep n={3} text="Each chunk embedded via Spring AI EmbeddingModel → stored in pgvector with metadata (documentId, chunkIndex, sourcePage)" />
-                  <FlowStep n={4} text="document.ingested event published via outbox → chat-service rebuilds its routing table" />
+                  <FlowStep n={4} text="document.ingested event published via outbox → chat-service consumes it (hook for a future retrieval cache)" />
                   <p className="text-caption text-slate font-mono mb-2 mt-4">RETRIEVAL + CHAT (chat-service, per request)</p>
-                  <FlowStep n={5} text="User message → hybrid search call to knowledge-service (vector + keyword in parallel)" />
+                  <FlowStep n={5} text="User message → hybrid search call to knowledge-service (vector similarity + full-text keyword)" />
                   <FlowStep n={6} text="Prompt assembled: [system instructions] + [retrieved chunks with citation IDs] + [conversation history] + [user message]" />
                   <FlowStep n={7} text="Spring AI ChatClient.stream() → tokens streamed over SSE to browser in real time" />
-                  <FlowStep n={8} text="If max similarity score < 0.6 OR model signals low confidence → publish chat.escalated → ticket auto-created" />
+                  <FlowStep n={8} text="If the documents do not contain the answer, the model says so → chat.escalated via the outbox → ticket created and linked back" />
                 </div>
               </Accordion>
 
@@ -288,8 +288,8 @@ export function ArchitecturePage() {
                   </div>
                   <FlowStep n={1} text="Business entity + outbox row written in one @Transactional block — either both commit or both roll back" />
                   <FlowStep n={2} text="@Scheduled poller (5s) reads outbox_events WHERE published = FALSE ORDER BY created_at — partial index keeps this fast" />
-                  <FlowStep n={3} text="kafkaTemplate.send() → on success, markPublished() — at-least-once delivery guaranteed" />
-                  <FlowStep n={4} text="Consumers are idempotent: processed_event_id tracked in a DB table to deduplicate retries" />
+                  <FlowStep n={3} text="kafkaTemplate.send() → wait for the broker ack, then markPublished() — at-least-once delivery guaranteed" />
+                  <FlowStep n={4} text="Consumers are idempotent: notifications insert the event ID with ON CONFLICT DO NOTHING; escalations allow one ticket per conversation" />
                 </div>
               </Accordion>
 
@@ -301,17 +301,17 @@ export function ArchitecturePage() {
                   <FlowStep n={4} text="Downstream services read GatewayAuthenticationFilter: trusts these headers, sets Spring SecurityContext. No JWT re-validation." />
                   <FlowStep n={5} text="@PreAuthorize('hasRole(ADMIN)') works normally in each service — SecurityContext is populated from headers, not JWT" />
                   <div className="mt-3 rounded bg-white/5 border border-white/10 p-3 font-mono text-caption text-slate">
-                    <p className="text-amber">Interview answer: "The gateway is the trust boundary. Downstream services trust it the same way an app server trusts its load balancer's X-Forwarded-For. Validating JWT in every service is N redundant JWKS calls per request for zero security benefit — the attacker still has to get past the gateway first."</p>
+                    <p className="text-amber">Why: the gateway is the trust boundary. Downstream services trust it the same way an app server trusts its load balancer's X-Forwarded-For. Validating JWT in every service is N redundant JWKS calls per request for zero security benefit — the attacker still has to get past the gateway first.</p>
                   </div>
                 </div>
               </Accordion>
 
               <Accordion title="PKCE Authorization Code Flow">
                 <div className="flex flex-col gap-3 pt-2">
-                  <FlowStep n={1} text="Frontend generates code_verifier (32 random bytes) + code_challenge = BASE64URL(SHA256(verifier))" />
+                  <FlowStep n={1} text="Frontend generates a random code_verifier + code_challenge = BASE64URL(SHA256(verifier))" />
                   <FlowStep n={2} text="Redirects to Keycloak with code_challenge. User authenticates, Keycloak returns auth code." />
                   <FlowStep n={3} text="Frontend exchanges code + code_verifier for tokens. Keycloak hashes verifier and checks it matches the challenge." />
-                  <FlowStep n={4} text="Access token stored in JS memory (not localStorage — XSS mitigation). Refresh token in httpOnly cookie." />
+                  <FlowStep n={4} text="Access token stored in JS memory (never localStorage), so a stored-XSS payload cannot read it from disk. A page reload signs in silently through the Keycloak session cookie." />
                   <FlowStep n={5} text="Silent refresh: keycloak.updateToken(30) called before each request if token expires in < 30s." />
                   <div className="mt-3 rounded bg-white/5 border border-white/10 p-3 font-mono text-caption text-slate">
                     <p className="text-amber">Why PKCE: an intercepted auth code is useless without the code_verifier, which was never transmitted. SPAs can't keep a client_secret — it would be visible in the bundle.</p>
@@ -362,7 +362,7 @@ export function ArchitecturePage() {
                 service="auth-service"
                 db="auth_db"
                 tables={[
-                  { name: 'users',        cols: ['id (UUID)', 'keycloak_id', 'email', 'name', 'tenant_id', 'role', 'version (optimistic lock)'] },
+                  { name: 'users',        cols: ['id (UUID)', 'keycloak_id', 'email', 'display_name', 'tenant_id', 'is_active', 'version (optimistic lock)'] },
                   { name: 'role_mappings', cols: ['user_id', 'role', 'granted_by', 'granted_at'] },
                 ]}
               />
@@ -380,8 +380,8 @@ export function ArchitecturePage() {
                 db="knowledge_db"
                 tables={[
                   { name: 'documents',      cols: ['id', 'tenant_id', 'filename', 's3_key', 'status', 'chunk_count'] },
-                  { name: 'chunks',         cols: ['id', 'document_id (FK)', 'chunk_index', 'content', 'source_page'] },
-                  { name: 'embeddings',     cols: ['chunk_id (FK)', 'embedding (vector(1536))', 'model'] },
+                  { name: 'document_chunks',         cols: ['id', 'document_id (FK)', 'chunk_index', 'content', 'source_page'] },
+                  { name: 'chunk_embeddings',     cols: ['chunk_id (FK)', 'embedding (vector(768))', 'model'] },
                   { name: 'ingestion_jobs', cols: ['id', 'document_id', 'status', 'error_message', 'started_at'] },
                 ]}
               />
@@ -389,8 +389,8 @@ export function ArchitecturePage() {
                 service="chat-service"
                 db="chat_db"
                 tables={[
-                  { name: 'conversations', cols: ['id', 'user_id', 'tenant_id', 'title', 'escalated', 'ticket_id'] },
-                  { name: 'messages',      cols: ['id', 'conversation_id (FK)', 'role (USER|ASSISTANT)', 'content', 'citations (JSONB)', 'created_at'] },
+                  { name: 'conversations', cols: ['id', 'user_id', 'tenant_id', 'title', 'status', 'escalated_ticket_id'] },
+                  { name: 'messages',      cols: ['id', 'conversation_id (FK)', 'role (USER|ASSISTANT)', 'content', 'source_chunks (JSONB)', 'created_at'] },
                 ]}
               />
             </div>
@@ -430,7 +430,7 @@ export function ArchitecturePage() {
               <p className="text-caption font-mono text-amber mb-1">DEV vs. PRODUCTION TRADE-OFFS (intentional)</p>
               <ul className="flex flex-col gap-1.5 text-caption text-slate/80 list-none">
                 {[
-                  'Single Postgres container with 6 schemas → production would be 6 separate RDS instances',
+                  'One Postgres container with a separate database per service → production would use separate RDS instances',
                   'Self-hosted Kafka → production would use MSK (managed, multi-AZ)',
                   'Single Keycloak container → production would be clustered Keycloak behind ALB',
                   'Outbox poller is polling-based → production would use Debezium CDC for lower latency',

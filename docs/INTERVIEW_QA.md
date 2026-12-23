@@ -8,7 +8,7 @@
 
 **Q: Walk me through this project at a high level.**
 
-A: It's an enterprise knowledge assistant combined with a support ticketing system. Users chat with an AI that answers from company documents with cited sources. When the AI can't resolve something — either it signals low confidence or the retrieved content scores below my similarity threshold — it auto-escalates to a human support ticket. The backend is six Spring Boot microservices on Java 21, connected via REST for synchronous calls and Kafka for event-driven side effects. The frontend is React with TypeScript, and the AI pipeline uses Spring AI abstracting Claude or Ollama depending on the environment.
+A: It's an enterprise knowledge assistant combined with a support ticketing system. Users chat with an AI that answers from company documents with cited sources. When the documents don't contain the answer, the AI says so and it auto-escalates to a human support ticket. The backend is six Spring Boot microservices on Java 21, connected via REST for synchronous calls and Kafka for event-driven side effects. The frontend is React with TypeScript, and the AI pipeline uses Spring AI abstracting Claude or Ollama depending on the environment.
 
 ---
 

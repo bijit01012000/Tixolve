@@ -1,6 +1,4 @@
 import { Client } from '@stomp/stompjs'
-import type { IStompSocket } from '@stomp/stompjs'
-import SockJS from 'sockjs-client'
 import keycloak from '../../../shared/lib/keycloak'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -18,18 +16,11 @@ export interface NotificationMessage {
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
 
-// SockJS's DOM-typed socket doesn't structurally match stompjs's IStompSocket
-// interface (a long-standing interop gap between the two libraries), so we build
-// the transport through this narrow adapter rather than sprinkling `any` casts.
-// The access token rides as a query param (see createNotificationClient docs).
-function sockJsTransport(): IStompSocket {
-  return new SockJS(
-    `${API_BASE}/ws?access_token=${keycloak.token ?? ''}`,
-  ) as unknown as IStompSocket
-}
+// "/ws/websocket" is the plain WebSocket transport of the server's "/ws" endpoint.
+const WS_URL = `${API_BASE.replace(/^http/, 'ws')}/ws/websocket`
 
 /**
- * STOMP-over-SockJS connection to notification-service (via api-gateway /ws route).
+ * STOMP connection to notification-service (via api-gateway /ws route).
  *
  * The browser WebSocket API can't set an Authorization header on the handshake,
  * so we pass the access token as a query param. A dedicated gateway filter
@@ -43,19 +34,14 @@ export function createNotificationClient(
   onStatusChange: (connected: boolean) => void,
 ): Client {
   const client = new Client({
-    // SockJS needs an http(s):// URL, not ws://. stompjs drives it via webSocketFactory.
-    webSocketFactory: sockJsTransport,
     reconnectDelay: 5000,
     heartbeatIncoming: 10000,
     heartbeatOutgoing: 10000,
 
-    // Refresh the token before each (re)connect so long-lived sessions don't
-    // reconnect with an expired token after the gateway rejects the handshake.
-    // The factory reads keycloak.token afresh each call, so no reassignment needed.
+    // Runs before every (re)connect, so a long session never reconnects with an expired token.
     beforeConnect: async () => {
-      if (keycloak.authenticated) {
-        await keycloak.updateToken(30).catch(() => { /* reconnect will retry */ })
-      }
+      await keycloak.updateToken(30).catch(() => { /* the reconnect will retry */ })
+      client.brokerURL = `${WS_URL}?access_token=${keycloak.token ?? ''}`
     },
 
     onConnect: () => {

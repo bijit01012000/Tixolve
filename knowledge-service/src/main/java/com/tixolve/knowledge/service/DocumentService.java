@@ -95,7 +95,7 @@ public class DocumentService {
 
     @Transactional(readOnly = true)
     public Page<DocumentResponse> list(String tenantId, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 100), Sort.by("createdAt").descending());
         return documentRepository.findByTenantId(tenantId, pageable).map(DocumentResponse::from);
     }
 

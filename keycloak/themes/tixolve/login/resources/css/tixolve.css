@@ -1,0 +1,52 @@
+/* Tixolve login: same tokens as frontend/tailwind.config.js */
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+
+.login-pf, .login-pf body {
+  background: #0C0F14 radial-gradient(900px 480px at 50% -10%, rgba(76, 165, 176, 0.2), transparent 65%) no-repeat !important;
+  min-height: 100vh;
+}
+body, input, button, h1, label, span, a, div { font-family: 'IBM Plex Sans', system-ui, sans-serif !important; }
+.login-pf-page { padding-top: 12vh; }
+.login-pf-page .login-pf-page-header { margin-bottom: 28px; }
+
+#kc-header-wrapper {
+  color: #E9EBEE; font-size: 26px; font-weight: 700; letter-spacing: -0.01em; text-transform: none;
+  padding: 0; display: flex; align-items: center; justify-content: center; gap: 12px;
+}
+#kc-header-wrapper::before {
+  content: ''; width: 40px; height: 40px; border-radius: 10px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2307181A' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M13 2 3 14h9l-1 8 10-12h-9l1-8z'/%3E%3C/svg%3E") center / 20px no-repeat,
+              linear-gradient(135deg, #4CA5B0, #2E4B4F);
+  box-shadow: 0 0 24px -4px rgba(76, 165, 176, 0.5);
+}
+
+.card-pf {
+  background: #14181F !important; color: #E9EBEE;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important; border-radius: 14px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5) !important; max-width: 420px; padding: 28px 32px 32px;
+}
+#kc-page-title { color: #E9EBEE; font-size: 20px; font-weight: 600; margin: 4px 0 8px; }
+label, .pf-c-form__label, .pf-c-form__label-text { color: #9AA3AF !important; font-size: 13px; font-weight: 500; }
+
+.pf-c-form-control, #username, #password {
+  background: #1A2029 !important; color: #E9EBEE !important; height: 42px; padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important; border-radius: 6px !important;
+}
+.pf-c-form-control:focus, #username:focus, #password:focus {
+  border-color: #4CA5B0 !important; outline: none; box-shadow: 0 0 0 3px rgba(76, 165, 176, 0.25);
+}
+input:-webkit-autofill { -webkit-text-fill-color: #E9EBEE !important; box-shadow: 0 0 0 60px #1A2029 inset !important; }
+.pf-c-input-group { background: transparent; gap: 6px; }
+.pf-c-button.pf-m-control { background: #1A2029; color: #9AA3AF; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; }
+.pf-c-button.pf-m-control::after { border: 0 !important; }
+
+#kc-login, .pf-c-button.pf-m-primary {
+  background: #4CA5B0 !important; color: #07181A !important; border-radius: 6px; height: 42px;
+  font-size: 15px; font-weight: 600; transition: background 150ms;
+}
+#kc-login:hover, .pf-c-button.pf-m-primary:hover { background: #7BC7D2 !important; }
+#kc-login:focus-visible { outline: 2px solid #7BC7D2; outline-offset: 2px; }
+a, #kc-form-options a { color: #7BC7D2 !important; }
+
+.pf-c-alert { background: rgba(224, 108, 95, 0.12) !important; border: 1px solid rgba(224, 108, 95, 0.35); border-radius: 6px; }
+.pf-c-alert__title, .pf-c-form__helper-text.pf-m-error, #input-error { color: #F0998E !important; }

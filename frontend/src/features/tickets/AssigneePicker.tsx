@@ -18,7 +18,7 @@ export function AssigneePicker({ ticketId, assigneeId }: { ticketId: string; ass
   }
 
   return (
-    <div className="flex w-full flex-col items-start gap-2">
+    <div className="flex w-full flex-col gap-1.5 [&>button]:self-start">
       <Select
         aria-label="Assignee"
         placeholder="Unassigned"
@@ -26,11 +26,10 @@ export function AssigneePicker({ ticketId, assigneeId }: { ticketId: string; ass
         options={options}
         disabled={assign.isPending}
         onChange={(e) => assign.mutate({ id: ticketId, assigneeId: e.target.value })}
-        className="min-w-44"
       />
       {assigneeId !== user.id && (
         <Button
-          variant="ghost" size="sm" className="-ml-1"
+          variant="ghost" size="sm"
           loading={assign.isPending}
           onClick={() => assign.mutate({ id: ticketId, assigneeId: user.id })}
         >

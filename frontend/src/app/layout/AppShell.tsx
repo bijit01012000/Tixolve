@@ -53,6 +53,7 @@ export function AppShell() {
       {/* Global toast provider */}
       <Toaster
         position="bottom-right"
+        theme="dark"
         toastOptions={{
           classNames: {
             toast:       'font-sans text-body bg-surface border border-hairline shadow-pop rounded-md',

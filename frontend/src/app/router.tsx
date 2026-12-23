@@ -2,14 +2,8 @@ import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { AppShell }          from './layout/AppShell'
 import { AdminRoute }    from '../features/auth/ProtectedRoute'
 import { DashboardPage }     from '../features/dashboard/DashboardPage'
-import { TicketsPage }       from '../features/tickets/TicketsPage'
-import { TicketDetailPage }  from '../features/tickets/TicketDetailPage'
-import { KnowledgePage }     from '../features/knowledge/KnowledgePage'
-import { KnowledgeDetailPage } from '../features/knowledge/KnowledgeDetailPage'
-import { ChatPage }          from '../features/chat/ChatPage'
-import { NotificationsPage } from '../features/notifications/NotificationsPage'
-import { ArchitecturePage }  from '../features/architecture/ArchitecturePage'
-import { SettingsPage } from '../features/settings/SettingsPage'
+import { ErrorPage }         from './pages/ErrorPage'
+import { PageLoading }       from './pages/PageLoading'
 import { NotFoundPage }      from './pages/NotFoundPage'
 import { ForbiddenPage }     from './pages/ForbiddenPage'
 
@@ -17,23 +11,24 @@ export const router = createBrowserRouter([
   {
     path: '/',
     element: <AppShell />,
+    errorElement: <ErrorPage />,
+    hydrateFallbackElement: <PageLoading />,
     children: [
       { index: true,                  element: <DashboardPage /> },
-      { path: 'tickets',              element: <TicketsPage /> },
-      { path: 'tickets/:id',          element: <TicketDetailPage /> },
-      { path: 'knowledge',            element: <KnowledgePage /> },
-      { path: 'knowledge/:documentId',element: <KnowledgeDetailPage /> },
-      { path: 'chat',                 element: <ChatPage /> },
-      { path: 'chat/:conversationId', element: <ChatPage /> },
-      { path: 'notifications',        element: <NotificationsPage /> },
-      { path: 'settings',             element: <SettingsPage /> },
+      { path: 'tickets',              lazy: async () => ({ Component: (await import('../features/tickets/TicketsPage')).TicketsPage }) },
+      { path: 'tickets/:id',          lazy: async () => ({ Component: (await import('../features/tickets/TicketDetailPage')).TicketDetailPage }) },
+      { path: 'knowledge',            lazy: async () => ({ Component: (await import('../features/knowledge/KnowledgePage')).KnowledgePage }) },
+      { path: 'knowledge/:documentId',lazy: async () => ({ Component: (await import('../features/knowledge/KnowledgeDetailPage')).KnowledgeDetailPage }) },
+      { path: 'chat',                 lazy: async () => ({ Component: (await import('../features/chat/ChatPage')).ChatPage }) },
+      { path: 'chat/:conversationId', lazy: async () => ({ Component: (await import('../features/chat/ChatPage')).ChatPage }) },
+      { path: 'notifications',        lazy: async () => ({ Component: (await import('../features/notifications/NotificationsPage')).NotificationsPage }) },
+      { path: 'settings',             lazy: async () => ({ Component: (await import('../features/settings/SettingsPage')).SettingsPage }) },
       {
         path: 'architecture',
-        element: (
-          <AdminRoute>
-            <ArchitecturePage />
-          </AdminRoute>
-        ),
+        lazy: async () => {
+          const { ArchitecturePage } = await import('../features/architecture/ArchitecturePage')
+          return { element: <AdminRoute><ArchitecturePage /></AdminRoute> }
+        },
       },
     ],
   },

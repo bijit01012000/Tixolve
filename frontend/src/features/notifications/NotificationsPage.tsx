@@ -15,7 +15,7 @@ export function NotificationsPage() {
   const { notifications, unreadCount, connected, markAllRead, markRead } = useNotifications()
 
   return (
-    <div className="mx-auto flex h-full max-w-2xl flex-col px-4 py-6 sm:px-6">
+    <div className="mx-auto flex max-w-2xl flex-col px-4 py-6 sm:px-6">
       <div className="mb-4 flex items-center justify-between gap-3">
         <span
           className={clsx(
@@ -37,7 +37,7 @@ export function NotificationsPage() {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto rounded-lg border border-hairline bg-surface">
+      <div className="rounded-lg border border-hairline bg-surface">
         {notifications.length === 0 ? (
           <EmptyState
             icon={Bell}

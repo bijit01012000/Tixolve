@@ -50,7 +50,7 @@ export function UploadDropzone() {
           'transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal',
           dragging
             ? 'border-teal bg-teal/5'
-            : 'border-hairline bg-surface hover:border-slate-light hover:bg-base',
+            : 'border-hairline bg-surface hover:border-teal/50 hover:bg-teal-ghost',
           upload.isPending && 'cursor-wait opacity-70',
         )}
       >

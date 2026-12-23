@@ -41,9 +41,9 @@ export function Modal({ open, onClose, title, description, children, footer, siz
   // Focus first focusable element
   useEffect(() => {
     if (open) {
-      const first = panelRef.current?.querySelector<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      )
+      // A form field if there is one, otherwise the first button.
+      const panel = panelRef.current
+      const first = panel?.querySelector<HTMLElement>('input, select, textarea') ?? panel?.querySelector<HTMLElement>('button')
       first?.focus()
     }
   }, [open])

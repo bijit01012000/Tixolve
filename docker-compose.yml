@@ -122,6 +122,7 @@ services:
       - "8180:8080"                  # External 8180 → internal 8080
     volumes:
       - ./keycloak/realm-export.json:/opt/keycloak/data/import/tixolve-realm.json
+      - ./keycloak/themes/tixolve:/opt/keycloak/themes/tixolve:ro
     depends_on:
       postgres:
         condition: service_healthy

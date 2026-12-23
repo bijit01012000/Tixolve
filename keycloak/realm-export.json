@@ -1,6 +1,7 @@
 {
   "realm": "tixolve",
   "displayName": "Tixolve",
+  "loginTheme": "tixolve",
   "enabled": true,
   "accessTokenLifespan": 300,
   "ssoSessionIdleTimeout": 1800,
@@ -9,7 +10,7 @@
   "revokeRefreshToken": true,
   "loginWithEmailAllowed": true,
   "registrationAllowed": false,
-  "resetPasswordAllowed": true,
+  "resetPasswordAllowed": false,
   "rememberMe": false,
   "verifyEmail": false,
   "bruteForceProtected": true,

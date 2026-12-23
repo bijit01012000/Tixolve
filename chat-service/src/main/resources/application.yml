@@ -100,7 +100,6 @@ app:
     search-top-k: 5
   chat:
     max-history-messages: 10   # how many prior turns to include in prompt
-    escalation-threshold: 0.4  # min similarity score; below this → auto-escalate
     system-prompt: |
       You are a helpful enterprise knowledge assistant. Answer questions ONLY using
       the provided context below. If the context does not contain enough information

@@ -37,7 +37,7 @@ export function KnowledgePage() {
   }
 
   return (
-    <div className="mx-auto flex h-full max-w-5xl flex-col px-4 py-6 sm:px-6">
+    <div className="mx-auto flex max-w-5xl flex-col px-4 py-6 sm:px-6">
       {/* Upload (admin only) */}
       {isAdmin && (
         <div className="mb-6">
@@ -51,7 +51,7 @@ export function KnowledgePage() {
         </p>
       </div>
 
-      <div className="flex-1 overflow-y-auto rounded-lg border border-hairline bg-surface">
+      <div className="rounded-lg border border-hairline bg-surface">
         {isLoading && (
           <div aria-busy="true" aria-label="Loading documents">
             {Array.from({ length: 6 }).map((_, i) => <SkeletonRow key={i} />)}

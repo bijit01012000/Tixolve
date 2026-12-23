@@ -83,7 +83,7 @@ public class ChatService {
     @Transactional(readOnly = true)
     public Page<ConversationResponse> listConversations(String tenantId, String userId,
                                                          int page, int size) {
-        Pageable pageable = PageRequest.of(page, size);
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 100));
         return conversationRepository
             .findByTenantIdAndUserIdOrderByUpdatedAtDesc(tenantId, userId, pageable)
             .map(ConversationResponse::from);
@@ -168,7 +168,7 @@ public class ChatService {
                     // not @Transactional: this is a call within the same class, which
                     // bypasses the Spring proxy, so the annotation would do nothing.
                     // An "I don't know" answer is not grounded in any source.
-                    List<Message.CitationRef> citationRefs = escalate ? List.of() : toCitationRefs(chunks);
+                    List<Message.CitationRef> citationRefs = escalate ? List.of() : toCitationRefs(chunks, userContent);
                     Message assistantMsg = txTemplate.execute(status -> {
                         Message saved = messageRepository.save(new Message(
                             conversationId, MessageRole.ASSISTANT, response, citationRefs));
@@ -280,15 +280,48 @@ public class ChatService {
             .orElseThrow(() -> new ConversationNotFoundException(id.toString()));
     }
 
+    /** The part of a passage that shares the most words with the question. */
+    static String relevantExcerpt(String text, String question, int max) {
+        String flat = text.strip().replaceAll("\\s+", " ");
+        if (flat.length() <= max) return flat;
+
+        String lower = flat.toLowerCase();
+        Set<String> words = Arrays.stream(question.toLowerCase().split("\\W+"))
+            .filter(w -> w.length() > 3)
+            .collect(Collectors.toSet());
+
+        int best = 0;
+        long bestScore = -1;
+        for (int start = 0; start >= 0 && start < flat.length(); start = nextWord(flat, start)) {
+            String window = lower.substring(start, Math.min(start + max, lower.length()));
+            long score = words.stream().filter(window::contains).count();
+            if (score > bestScore) { bestScore = score; best = start; }
+            if (start + max >= flat.length()) break;
+        }
+        // Matches sit at the end of the first window that contains them all, so
+        // move forward until dropping another word would lose a match.
+        for (int next = nextWord(flat, best); next > 0 && next + max / 2 < flat.length(); next = nextWord(flat, next)) {
+            String window = lower.substring(next, Math.min(next + max, lower.length()));
+            if (words.stream().filter(window::contains).count() < bestScore) break;
+            best = next;
+        }
+        return (best > 0 ? "…" : "") + excerpt(flat.substring(best), max);
+    }
+
+    private static int nextWord(String text, int from) {
+        int space = text.indexOf(' ', from);
+        return space < 0 ? -1 : space + 1;
+    }
+
     private static String excerpt(String text, int max) {
         String flat = text.strip().replaceAll("\\s+", " ");
         return flat.length() <= max ? flat : flat.substring(0, max - 1).stripTrailing() + "…";
     }
 
-    private List<Message.CitationRef> toCitationRefs(List<ChunkResult> chunks) {
+    private List<Message.CitationRef> toCitationRefs(List<ChunkResult> chunks, String question) {
         return chunks.stream()
             .map(c -> new Message.CitationRef(
-                c.chunkId(), c.documentId(), c.filename(), c.chunkIndex(), excerpt(c.content(), 280)))
+                c.chunkId(), c.documentId(), c.filename(), c.chunkIndex(), relevantExcerpt(c.content(), question, 280)))
             .toList();
     }
 
