@@ -74,16 +74,21 @@ if [ -z "$VM" ]; then
         --image-id "$IMAGE" --boot-volume-size-in-gbs 100 \
         --subnet-id "$SUBNET" --assign-public-ip true \
         --ssh-authorized-keys-file demo-key.pub --user-data-file cloud-init.yml \
-        --query data.id --raw-output 2>err.log); then
+        --no-retry --query data.id --raw-output 2>err.log </dev/null); then
       break
     fi
     VM=""
-    # Anything except "no capacity" or throttling is a real error: stop.
-    grep -qiE 'out of (host )?capacity|TooManyRequests' err.log || { cat err.log; exit 1; }
-    echo "   no free capacity yet, retrying in 60s"
-    sleep 60
+    # Keep these two apart: "rate limited" says nothing about capacity.
+    if grep -qi 'out of host capacity\|out of capacity' err.log; then
+      echo "   OUT_OF_CAPACITY for $SHAPE, retrying in 90s"
+    elif grep -q TooManyRequests err.log; then
+      echo "   RATE_LIMITED by Oracle, retrying in 90s"
+    else
+      cat err.log; exit 1
+    fi
+    sleep 90
   done
-  [ -n "$VM" ] || { echo "NO_CAPACITY after $RETRIES attempts"; exit 1; }
+  [ -n "$VM" ] || { echo "GAVE_UP after $RETRIES attempts"; exit 1; }
   oci compute instance get --instance-id "$VM" --wait-for-state RUNNING >/dev/null 2>&1 || true
 fi
 
