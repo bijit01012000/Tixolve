@@ -9,6 +9,10 @@
 # Creates (or reuses, by name) one network and one VM.Standard.A1.Flex with
 # 2 OCPU / 12 GB / 100 GB disk, which is within the Always Free limits.
 # Retries when the region has no free ARM capacity. Prints the public IP.
+#
+# No ARM capacity? During the 30-day free trial, trial credits can pay for an
+# x86 VM instead (not Always Free: Oracle removes it when the trial ends):
+#   SHAPE=VM.Standard.E4.Flex MEMORY_GB=16 bash create-vm.sh
 # =============================================================================
 set -euo pipefail
 
@@ -16,6 +20,9 @@ set -euo pipefail
 : "${SSH_PUBLIC_KEY:?set SSH_PUBLIC_KEY to your public key}"
 RAW=${RAW:-https://raw.githubusercontent.com/bijit01012000/Tixolve/main}
 RETRIES=${RETRIES:-60}
+SHAPE=${SHAPE:-VM.Standard.A1.Flex}
+OCPUS=${OCPUS:-2}
+MEMORY_GB=${MEMORY_GB:-12}
 C=$OCI_TENANCY
 NAME=tixolve-demo
 
@@ -56,14 +63,14 @@ if [ -z "$VM" ]; then
 
   AD=$(oci iam availability-domain list -c "$C" --query 'data[0].name' --raw-output)
   IMAGE=$(oci compute image list -c "$C" --operating-system "Canonical Ubuntu" --operating-system-version 24.04 \
-    --shape VM.Standard.A1.Flex --sort-by TIMECREATED --sort-order DESC --query 'data[0].id' --raw-output)
+    --shape "$SHAPE" --sort-by TIMECREATED --sort-order DESC --query 'data[0].id' --raw-output)
   curl -fsSL "$RAW/scripts/oracle/cloud-init.yml" -o cloud-init.yml
   echo "$SSH_PUBLIC_KEY" > demo-key.pub
 
   for i in $(seq 1 "$RETRIES"); do
-    echo "-> creating VM (attempt $i)"
+    echo "-> creating $SHAPE (attempt $i)"
     if VM=$(oci compute instance launch -c "$C" --availability-domain "$AD" --display-name $NAME \
-        --shape VM.Standard.A1.Flex --shape-config '{"ocpus":2,"memoryInGBs":12}' \
+        --shape "$SHAPE" --shape-config "{\"ocpus\":$OCPUS,\"memoryInGBs\":$MEMORY_GB}" \
         --image-id "$IMAGE" --boot-volume-size-in-gbs 100 \
         --subnet-id "$SUBNET" --assign-public-ip true \
         --ssh-authorized-keys-file demo-key.pub --user-data-file cloud-init.yml \
