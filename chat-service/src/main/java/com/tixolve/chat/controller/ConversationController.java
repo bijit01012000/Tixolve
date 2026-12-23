@@ -52,6 +52,8 @@ public class ConversationController {
     @GetMapping("/{id}")
     @Operation(summary = "Get a conversation with its full message history")
     public ConversationResponse get(@PathVariable UUID id, HttpServletRequest httpRequest) {
-        return chatService.getConversation(id, httpRequest.getHeader("X-Tenant-Id"));
+        boolean staff = httpRequest.isUserInRole("AGENT") || httpRequest.isUserInRole("ADMIN");
+        return chatService.getConversation(
+            id, httpRequest.getHeader("X-Tenant-Id"), httpRequest.getHeader("X-User-Id"), staff);
     }
 }

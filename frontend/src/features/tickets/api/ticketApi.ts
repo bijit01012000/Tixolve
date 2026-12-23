@@ -22,6 +22,15 @@ export interface Ticket {
   version:       number
 }
 
+export interface TicketEvent {
+  id:         string
+  eventType:  'CREATED' | 'ESCALATED_FROM_CHAT' | 'ASSIGNED' | 'STATUS_CHANGED'
+  changedBy:  string
+  oldValue:   string | null
+  newValue:   string | null
+  occurredAt: string
+}
+
 export interface TicketPage {
   content:          Ticket[]
   page:             number
@@ -50,6 +59,7 @@ export const ticketKeys = {
   all:    () => ['tickets'] as const,
   list:   (params: object) => ['tickets', 'list', params] as const,
   detail: (id: string)     => ['tickets', 'detail', id]  as const,
+  events: (id: string)     => ['tickets', 'events', id]  as const,
 }
 
 // ── Hooks ─────────────────────────────────────────────────────────────────────
@@ -84,6 +94,14 @@ export function useTicket(id: string) {
   })
 }
 
+export function useTicketEvents(id: string) {
+  return useQuery({
+    queryKey: ticketKeys.events(id),
+    queryFn:  async (): Promise<TicketEvent[]> => (await api.get(`/api/tickets/${id}/events`)).data,
+    enabled:  !!id,
+  })
+}
+
 export function useCreateTicket() {
   const qc = useQueryClient()
   return useMutation({
@@ -110,7 +128,7 @@ export function useUpdateTicketStatus() {
     },
     onSuccess: (ticket) => {
       qc.setQueryData(ticketKeys.detail(ticket.id), ticket)
-      qc.invalidateQueries({ queryKey: ticketKeys.list({}) })
+      qc.invalidateQueries({ queryKey: ticketKeys.all() })
       toast.success('Status updated')
     },
     onError: () => {
@@ -128,6 +146,7 @@ export function useAssignTicket() {
     },
     onSuccess: (ticket) => {
       qc.setQueryData(ticketKeys.detail(ticket.id), ticket)
+      qc.invalidateQueries({ queryKey: ticketKeys.all() })
       toast.success('Ticket assigned')
     },
     onError: () => {

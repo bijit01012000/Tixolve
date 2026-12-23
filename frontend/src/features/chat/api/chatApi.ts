@@ -14,6 +14,7 @@ export interface CitationRef {
   documentId: string
   filename:   string
   chunkIndex: number
+  snippet:    string | null   // null on messages saved before snippets existed
 }
 
 export interface Message {
@@ -53,6 +54,9 @@ export interface StreamDoneEvent {
   escalatedTicketId: string | null
 }
 
+// chat-service renames a conversation with this exact title after its first question.
+export const NEW_TITLE = 'New conversation'
+
 // ── Query keys ────────────────────────────────────────────────────────────────
 
 export const chatKeys = {
@@ -88,6 +92,13 @@ export function useConversation(id: string) {
       return res.data
     },
     enabled: !!id,
+    // After an escalation the ticket is created through Kafka a few seconds later.
+    // Poll until its ID arrives, but give up after a minute.
+    refetchInterval: (query) => {
+      const c = query.state.data
+      const waiting = c?.status === 'ESCALATED' && !c.escalatedTicketId
+      return waiting && Date.now() - Date.parse(c.updatedAt) < 60_000 ? 2500 : false
+    },
   })
 }
 
@@ -125,95 +136,69 @@ export interface StreamCallbacks {
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
 
 /**
- * Opens the SSE stream for a chat message. Returns an AbortController so the
- * caller can cancel an in-flight stream (e.g. on unmount or navigation).
+ * Sends a message and streams the answer. Returns a function that cancels it.
+ * Exactly one of onDone / onError is called, unless the caller cancels first.
  */
-export async function streamChat(
-  conversationId: string,
-  content: string,
-  cb: StreamCallbacks,
-): Promise<AbortController> {
+export function streamChat(conversationId: string, content: string, cb: StreamCallbacks): () => void {
   const controller = new AbortController()
 
-  // Mirror the axios interceptor: refresh the token if it expires soon.
-  if (keycloak.authenticated) {
+  run().catch((err: Error) => {
+    if (!controller.signal.aborted) cb.onError(err)
+  })
+  return () => controller.abort()
+
+  async function run() {
+    // Mirror the axios interceptor: refresh the token if it expires soon.
     await keycloak.updateToken(30).catch(() => keycloak.login())
-  }
 
-  const run = async () => {
-    try {
-      const res = await fetch(
-        `${API_BASE}/api/chat/conversations/${conversationId}/messages`,
-        {
-          method:  'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept':       'text/event-stream',
-            Authorization:  `Bearer ${keycloak.token}`,
-          },
-          body:   JSON.stringify({ content }),
-          signal: controller.signal,
-        },
-      )
+    const res = await fetch(`${API_BASE}/api/chat/conversations/${conversationId}/messages`, {
+      method:  'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept:         'text/event-stream',
+        Authorization:  `Bearer ${keycloak.token}`,
+      },
+      body:   JSON.stringify({ content }),
+      signal: controller.signal,
+    })
+    if (res.status === 401) { await keycloak.login(); return }
+    if (res.status === 429) throw new Error('You are sending messages too quickly. Wait a moment and try again.')
+    if (!res.ok || !res.body) throw new Error('The assistant could not respond. Please try again.')
 
-      if (res.status === 401) { keycloak.login(); return }
-      if (!res.ok || !res.body) {
-        throw new Error(`Chat request failed (${res.status})`)
-      }
+    const reader  = res.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
 
-      const reader  = res.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
+    // SSE frames are separated by a blank line.
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
 
-      // SSE frames are separated by a blank line ("\n\n").
-      for (;;) {
-        const { value, done } = await reader.read()
-        if (done) break
-        buffer += decoder.decode(value, { stream: true })
+      let boundary: number
+      while ((boundary = buffer.indexOf('\n\n')) !== -1) {
+        const { event, data } = parseFrame(buffer.slice(0, boundary))
+        buffer = buffer.slice(boundary + 2)
+        if (controller.signal.aborted) return
 
-        let boundary: number
-        while ((boundary = buffer.indexOf('\n\n')) !== -1) {
-          const frame = buffer.slice(0, boundary)
-          buffer = buffer.slice(boundary + 2)
-          dispatchFrame(frame, cb)
-        }
-      }
-    } catch (err) {
-      if ((err as Error).name !== 'AbortError') {
-        cb.onError(err as Error)
+        if (event === 'done') { cb.onDone(JSON.parse(data) as StreamDoneEvent); return }
+        if (event === 'error') throw new Error(data || 'The assistant could not respond. Please try again.')
+        if (data) cb.onToken(data)
       }
     }
+    // The server closed the stream without a "done" event, for example after an LLM error.
+    throw new Error('The answer was interrupted. Please try again.')
   }
-
-  void run()
-  return controller
 }
 
-function dispatchFrame(frame: string, cb: StreamCallbacks) {
-  let eventName = 'message'
-  const dataLines: string[] = []
-
+function parseFrame(frame: string) {
+  let event = 'message'
+  const data: string[] = []
   for (const line of frame.split('\n')) {
-    if (line.startsWith('event:')) {
-      eventName = line.slice(6).trim()
-    } else if (line.startsWith('data:')) {
-      // Spring's SSE writer emits "data:" with NO trailing space, so we take the
-      // payload verbatim (slice off exactly "data:") to preserve LLM token
-      // whitespace — stripping a leading space here would drop the spaces that
-      // separate streamed words.
-      dataLines.push(line.slice(5))
-    }
-    // ':' comment lines and other fields are ignored.
+    if (line.startsWith('event:')) event = line.slice(6).trim()
+    // Spring writes "data:" with no space after it, so keep the rest as is: a
+    // leading space belongs to the token and separates it from the previous word.
+    else if (line.startsWith('data:')) data.push(line.slice(5))
   }
-
-  const data = dataLines.join('\n')
-  if (eventName === 'done') {
-    try {
-      cb.onDone(JSON.parse(data) as StreamDoneEvent)
-    } catch {
-      cb.onError(new Error('Malformed stream completion event'))
-    }
-  } else if (data.length > 0) {
-    cb.onToken(data)
-  }
+  return { event, data: data.join('\n') }
 }

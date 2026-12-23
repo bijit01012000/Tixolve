@@ -7,6 +7,7 @@ import com.tixolve.ticket.dto.event.TicketStatusChangedPayload;
 import com.tixolve.ticket.dto.request.AssignTicketRequest;
 import com.tixolve.ticket.dto.request.CreateTicketRequest;
 import com.tixolve.ticket.dto.request.UpdateTicketStatusRequest;
+import com.tixolve.ticket.dto.response.TicketEventResponse;
 import com.tixolve.ticket.dto.response.TicketResponse;
 import com.tixolve.ticket.entity.OutboxEvent;
 import com.tixolve.ticket.entity.Ticket;
@@ -26,6 +27,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -87,6 +89,7 @@ public class TicketService {
                 "ticket.created",
                 toJson(new TicketCreatedPayload(ticket.getId(), tenantId, userId, request.subject(), request.priority(), null))
         ));
+        ticketEventRepository.save(new TicketEvent(ticket.getId(), "CREATED", userId, null, TicketStatus.OPEN.name()));
 
         return TicketResponse.from(ticket);
     }
@@ -119,6 +122,7 @@ public class TicketService {
                 toJson(new TicketCreatedPayload(
                         ticket.getId(), tenantId, userId, subject, Priority.MEDIUM, conversationId))
         ));
+        ticketEventRepository.save(new TicketEvent(ticket.getId(), "ESCALATED_FROM_CHAT", userId, null, TicketStatus.OPEN.name()));
 
         log.info("Ticket {} created from escalated conversation {}", ticket.getId(), conversationId);
     }
@@ -127,16 +131,38 @@ public class TicketService {
         return s.length() <= max ? s : s.substring(0, max) + "...";
     }
 
-    public Page<TicketResponse> listTickets(String tenantId, TicketStatus status, Pageable pageable) {
-        Page<Ticket> page = (status != null)
-                ? ticketRepository.findByTenantIdAndStatus(tenantId, status, pageable)
-                : ticketRepository.findByTenantId(tenantId, pageable);
+    /** Agents and admins see the whole tenant; everyone else only their own tickets. */
+    public Page<TicketResponse> listTickets(String tenantId, String userId, boolean staff,
+                                            TicketStatus status, Pageable pageable) {
+        Page<Ticket> page;
+        if (staff) {
+            page = (status != null)
+                    ? ticketRepository.findByTenantIdAndStatus(tenantId, status, pageable)
+                    : ticketRepository.findByTenantId(tenantId, pageable);
+        } else {
+            page = (status != null)
+                    ? ticketRepository.findByTenantIdAndCreatorIdAndStatus(tenantId, userId, status, pageable)
+                    : ticketRepository.findByTenantIdAndCreatorId(tenantId, userId, pageable);
+        }
         return page.map(TicketResponse::from);
     }
 
-    public TicketResponse getTicket(UUID id, String tenantId) {
+    public TicketResponse getTicket(UUID id, String tenantId, String userId, boolean staff) {
+        return TicketResponse.from(loadVisible(id, tenantId, userId, staff));
+    }
+
+    /** Audit timeline, oldest first. */
+    public List<TicketEventResponse> getEvents(UUID id, String tenantId, String userId, boolean staff) {
+        loadVisible(id, tenantId, userId, staff);
+        return ticketEventRepository.findByTicketIdOrderByOccurredAtAsc(id).stream()
+                .map(TicketEventResponse::from)
+                .toList();
+    }
+
+    /** 404, not 403, for someone else's ticket: a 403 would confirm that the ID exists. */
+    private Ticket loadVisible(UUID id, String tenantId, String userId, boolean staff) {
         return ticketRepository.findByIdAndTenantId(id, tenantId)
-                .map(TicketResponse::from)
+                .filter(t -> staff || t.getCreatorId().equals(userId))
                 .orElseThrow(() -> new TicketNotFoundException(id));
     }
 
@@ -154,7 +180,7 @@ public class TicketService {
         }
 
         ticket.setStatus(newStatus);
-        ticketRepository.save(ticket);
+        ticketRepository.saveAndFlush(ticket); // flush so the response has the new version and updatedAt
 
         // Outbox event — same transaction as the status update
         outboxEventRepository.save(new OutboxEvent(
@@ -171,11 +197,15 @@ public class TicketService {
     }
 
     @Transactional
-    public TicketResponse assignTicket(UUID id, AssignTicketRequest request, String tenantId) {
+    public TicketResponse assignTicket(UUID id, AssignTicketRequest request,
+                                       String changedBy, String tenantId) {
         Ticket ticket = ticketRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new TicketNotFoundException(id));
+        String previous = ticket.getAssigneeId();
         ticket.setAssigneeId(request.assigneeId());
-        return TicketResponse.from(ticketRepository.save(ticket));
+        ticketRepository.saveAndFlush(ticket);
+        ticketEventRepository.save(new TicketEvent(id, "ASSIGNED", changedBy, previous, request.assigneeId()));
+        return TicketResponse.from(ticket);
     }
 
     private String toJson(Object obj) {

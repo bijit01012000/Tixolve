@@ -20,7 +20,7 @@ export function NotificationsPage() {
         <span
           className={clsx(
             'inline-flex items-center gap-1.5 rounded px-2 py-1 text-caption font-mono',
-            connected ? 'bg-success-light text-success-dark' : 'bg-slate-lighter text-slate',
+            connected ? 'bg-success-light text-success' : 'bg-slate-lighter text-slate',
           )}
           title={connected ? 'Live connection active' : 'Reconnecting…'}
         >

@@ -23,14 +23,18 @@ export function KnowledgePage() {
 
   const { data, isLoading, isError, refetch } = useDocuments({ page, size: 20 })
   const deleteDocument = useDeleteDocument()
-
-  async function confirmDelete() {
-    if (!toDelete) return
-    await deleteDocument.mutateAsync(toDelete.id)
-    setToDelete(null)
-  }
-
   const documents = data?.content ?? []
+
+  function confirmDelete() {
+    if (!toDelete) return
+    deleteDocument.mutate(toDelete.id, {
+      onSuccess: () => {
+        setToDelete(null)
+        // Deleting the last row of a later page would leave an empty page behind.
+        if (documents.length === 1 && page > 0) setPage(page - 1)
+      },
+    })
+  }
 
   return (
     <div className="mx-auto flex h-full max-w-5xl flex-col px-4 py-6 sm:px-6">

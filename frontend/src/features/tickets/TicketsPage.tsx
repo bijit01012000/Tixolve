@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Plus, Ticket as TicketIcon, ExternalLink } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Plus, Ticket as TicketIcon, ChevronRight } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import {
   Button, StatusBadge, PriorityBadge,
@@ -9,7 +9,6 @@ import {
 import type { TicketStatus } from './api/ticketApi'
 import { useTickets } from './api/ticketApi'
 import { CreateTicketModal } from './CreateTicketModal'
-import { useAuth } from '../auth/AuthProvider'
 
 const STATUS_FILTERS: { value: TicketStatus | ''; label: string }[] = [
   { value: '',            label: 'All' },
@@ -25,15 +24,16 @@ function formatId(id: string) {
 }
 
 export function TicketsPage() {
-  useAuth()
   const [page,       setPage]       = useState(0)
-  const [status,     setStatus]     = useState<TicketStatus | ''>('')
+  const [params, setParams]         = useSearchParams()
+  const requested = params.get('status')
+  const status    = STATUS_FILTERS.find((f) => f.value === requested)?.value ?? ''
   const [createOpen, setCreateOpen] = useState(false)
 
   const { data, isLoading, isError, refetch } = useTickets({ page, size: 20, status })
 
   function handleFilterChange(s: TicketStatus | '') {
-    setStatus(s)
+    setParams(s ? { status: s } : {})
     setPage(0)
   }
 
@@ -66,8 +66,8 @@ export function TicketsPage() {
               whitespace-nowrap rounded-full px-3 py-1 text-caption font-medium transition-all duration-150
               focus-visible:ring-2 focus-visible:ring-teal focus-visible:outline-none
               ${status === value
-                ? 'bg-teal text-white shadow-sm'
-                : 'bg-slate-lighter text-slate hover:bg-slate-light/50 hover:text-fg'
+                ? 'bg-teal text-[#07181A] shadow-glow'
+                : 'bg-slate-lighter text-slate hover:bg-white/10 hover:text-fg'
               }
             `}
             aria-pressed={status === value}
@@ -120,9 +120,9 @@ export function TicketsPage() {
             <div className="hidden sm:block" role="table" aria-label="Tickets">
               <div
                 role="row"
-                className="grid grid-cols-[140px_1fr_120px_100px_150px_32px] gap-4 px-6 py-2.5 border-b border-hairline"
+                className="grid grid-cols-[100px_1fr_120px_84px_110px_24px] gap-4 px-6 py-2.5 border-b border-hairline"
               >
-                {['Ticket ID', 'Subject', 'Status', 'Priority', 'Created', ''].map((h, i) => (
+                {['ID', 'Subject', 'Status', 'Priority', 'Created', ''].map((h, i) => (
                   <span key={i} role="columnheader" className="text-caption font-medium text-slate">
                     {h}
                   </span>
@@ -133,7 +133,7 @@ export function TicketsPage() {
                   key={ticket.id}
                   to={`/tickets/${ticket.id}`}
                   role="row"
-                  className="grid grid-cols-[140px_1fr_120px_100px_150px_32px] gap-4 px-6 py-3 border-b border-hairline items-center hover:bg-teal/5 transition-colors duration-100 group"
+                  className="grid grid-cols-[100px_1fr_120px_84px_110px_24px] gap-4 px-6 py-3 border-b border-hairline items-center hover:bg-teal/5 transition-colors duration-100 group"
                   aria-label={`Ticket ${formatId(ticket.id)}: ${ticket.subject}`}
                 >
                   <span role="cell" className="font-mono text-data text-slate">{formatId(ticket.id)}</span>
@@ -144,7 +144,7 @@ export function TicketsPage() {
                     {format(parseISO(ticket.createdAt), 'MMM d, yyyy')}
                   </span>
                   <span role="cell" className="opacity-0 group-hover:opacity-100 transition-opacity">
-                    <ExternalLink size={14} className="text-slate" aria-hidden="true" />
+                    <ChevronRight size={16} className="text-slate" aria-hidden="true" />
                   </span>
                 </Link>
               ))}

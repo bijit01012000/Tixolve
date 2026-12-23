@@ -1,7 +1,9 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useAuth } from '../auth/AuthProvider'
+import { popupsEnabled } from './preferences'
 import { createNotificationClient, type NotificationMessage } from './api/notificationClient'
 
 // notification-service exposes no REST API (CLAUDE.md §4) — notifications are
@@ -25,20 +27,22 @@ const MAX_STORED = 50 // cap session history so the list can't grow unbounded
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
+  const qc = useQueryClient()
   const [notifications, setNotifications] = useState<StoredNotification[]>([])
   const [connected, setConnected] = useState(false)
   const clientRef = useRef<ReturnType<typeof createNotificationClient> | null>(null)
 
   useEffect(() => {
-    if (!user) return
-
     const client = createNotificationClient(
       (msg) => {
         setNotifications((prev) => {
           if (prev.some((n) => n.id === msg.id)) return prev // de-dupe on reconnect
           return [{ ...msg, read: false }, ...prev].slice(0, MAX_STORED)
         })
-        toast(msg.message)
+        if (popupsEnabled()) toast(msg.message)
+        // The event means a ticket changed, and possibly the chat it came from.
+        qc.invalidateQueries({ queryKey: ['tickets'] })
+        qc.invalidateQueries({ queryKey: ['conversations'] })
       },
       setConnected,
     )
@@ -50,7 +54,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       void client.deactivate()
       clientRef.current = null
     }
-  }, [user])
+  }, [user.id, qc])
 
   const markAllRead = () =>
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))

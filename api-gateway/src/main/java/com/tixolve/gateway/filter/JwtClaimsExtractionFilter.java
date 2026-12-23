@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -58,6 +59,8 @@ public class JwtClaimsExtractionFilter implements GlobalFilter, Ordered {
     static final String HEADER_USER_ID    = "X-User-Id";
     static final String HEADER_TENANT_ID  = "X-Tenant-Id";
     static final String HEADER_USER_ROLE  = "X-User-Role";
+    static final String HEADER_USER_EMAIL = "X-User-Email";
+    static final String HEADER_USER_NAME  = "X-User-Name";
 
     // Keycloak JWT claim names
     private static final String CLAIM_TENANT_ID   = "tenant_id";
@@ -90,10 +93,15 @@ public class JwtClaimsExtractionFilter implements GlobalFilter, Ordered {
 
                     // Mutate the request to add our trusted headers.
                     // Immutable request → create a new instance with the added headers.
+                    // Every header is set or removed, so a client can never forge one.
                     ServerHttpRequest mutatedRequest = exchange.getRequest().mutate()
                             .header(HEADER_USER_ID,   userId)
                             .header(HEADER_TENANT_ID, tenantId)
                             .header(HEADER_USER_ROLE, role)
+                            .headers(h -> {
+                                setOrRemove(h, HEADER_USER_EMAIL, jwt.getClaimAsString("email"));
+                                setOrRemove(h, HEADER_USER_NAME,  jwt.getClaimAsString("name"));
+                            })
                             .build();
 
                     return exchange.mutate().request(mutatedRequest).build();
@@ -102,6 +110,15 @@ public class JwtClaimsExtractionFilter implements GlobalFilter, Ordered {
                 // forward the exchange unchanged
                 .defaultIfEmpty(exchange)
                 .flatMap(chain::filter);
+    }
+
+    /** HTTP headers are ASCII-only, so any other value is dropped rather than corrupted. */
+    private static void setOrRemove(HttpHeaders headers, String name, String value) {
+        if (value != null && value.chars().allMatch(c -> c >= 0x20 && c < 0x7F)) {
+            headers.set(name, value);
+        } else {
+            headers.remove(name);
+        }
     }
 
     /**

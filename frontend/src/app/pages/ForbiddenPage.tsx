@@ -9,7 +9,7 @@ export function ForbiddenPage() {
         <ShieldOff size={32} className="text-error" aria-hidden="true" />
       </div>
       <div className="flex flex-col gap-2">
-        <p className="text-[3rem] font-bold font-mono text-slate-lighter leading-none">403</p>
+        <p className="text-[3rem] font-bold font-mono text-faint leading-none">403</p>
         <h1 className="text-heading text-fg">Access denied</h1>
         <p className="text-body text-slate max-w-xs">
           You don't have permission to view this page. This area is restricted to admin users.

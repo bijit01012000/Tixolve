@@ -68,7 +68,7 @@ function Accordion({ title, children, defaultOpen = false }: {
       <button
         onClick={() => setOpen((o) => !o)}
         className="w-full flex items-center justify-between px-5 py-4 text-left
-          text-subheading text-paper hover:bg-white/5 transition-colors duration-150
+          text-subheading text-fg hover:bg-white/5 transition-colors duration-150
           focus-visible:ring-2 focus-visible:ring-teal focus-visible:outline-none"
         aria-expanded={open}
       >
@@ -94,7 +94,7 @@ function FlowStep({ n, text }: { n: number; text: string }) {
       <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-teal text-white font-mono text-caption font-medium mt-0.5">
         {n}
       </span>
-      <p className="text-body text-paper/80 leading-relaxed">{text}</p>
+      <p className="text-body text-fg/80 leading-relaxed">{text}</p>
     </div>
   )
 }
@@ -109,7 +109,7 @@ function TechCard({ name, version, role, tradeoff }: {
   return (
     <div className="rounded-lg border border-white/10 bg-white/5 p-4 flex flex-col gap-2 hover:bg-white/8 transition-colors">
       <div className="flex items-baseline gap-2">
-        <span className="text-subheading text-paper font-semibold">{name}</span>
+        <span className="text-subheading text-fg font-semibold">{name}</span>
         {version && <span className="text-caption font-mono text-slate">{version}</span>}
       </div>
       <p className="text-body text-slate/90">{role}</p>
@@ -130,7 +130,7 @@ function KafkaTopic({ topic, producer, consumers, payload }: {
       <div className="flex items-center gap-2 flex-wrap">
         <code className="font-mono text-amber text-body font-medium">{topic}</code>
         <span className="text-caption text-slate">—</span>
-        <span className="text-caption text-slate font-mono">producer: <span className="text-paper/70">{producer}</span></span>
+        <span className="text-caption text-slate font-mono">producer: <span className="text-fg/70">{producer}</span></span>
       </div>
       <div className="flex gap-1 flex-wrap">
         {consumers.map((c) => (
@@ -151,7 +151,7 @@ function DataModel({ service, db, tables }: {
   return (
     <div className="rounded-lg border border-white/10 bg-white/5 p-4 flex flex-col gap-3">
       <div>
-        <p className="text-subheading text-paper">{service}</p>
+        <p className="text-subheading text-fg">{service}</p>
         <p className="text-caption font-mono text-slate">{db}</p>
       </div>
       {tables.map((t) => (
@@ -171,7 +171,7 @@ function DataModel({ service, db, tables }: {
 // ── Main page ─────────────────────────────────────────────────────────────────
 export function ArchitecturePage() {
   return (
-    <div className="min-h-full bg-ink text-paper">
+    <div className="min-h-full bg-ink text-fg">
       {/* Hero */}
       <div className="border-b border-white/10 px-6 py-8">
         <div className="max-w-5xl mx-auto">
@@ -180,7 +180,7 @@ export function ArchitecturePage() {
             <span className="text-slate/40">·</span>
             <span className="font-mono text-caption text-slate">ARCHITECTURE OVERVIEW</span>
           </div>
-          <h1 className="text-display text-paper mb-2">System Architecture</h1>
+          <h1 className="text-display text-fg mb-2">System Architecture</h1>
           <p className="text-body text-slate max-w-2xl">
             Production-grade microservices platform — 6 Spring Boot services, event-driven via Apache Kafka,
             AI-powered search via pgvector + Spring AI, Keycloak PKCE authentication.
@@ -451,7 +451,7 @@ function SectionTitle({ n, title }: { n: string; title: string }) {
   return (
     <div className="flex items-baseline gap-3 mb-5">
       <span className="font-mono text-caption text-teal">{n}</span>
-      <h2 className="text-heading text-paper">{title}</h2>
+      <h2 className="text-heading text-fg">{title}</h2>
     </div>
   )
 }
@@ -460,7 +460,7 @@ function InfoChip({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded border border-white/10 bg-white/5 px-3 py-2.5 flex flex-col gap-0.5">
       <p className="text-[10px] font-mono uppercase tracking-widest text-slate/60">{label}</p>
-      <p className="text-caption font-mono text-paper/80">{value}</p>
+      <p className="text-caption font-mono text-fg/80">{value}</p>
     </div>
   )
 }

@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { ArrowLeft, UserCircle, Clock, Tag, ChevronDown } from 'lucide-react'
+import { ArrowLeft, ChevronDown, MessageSquare } from 'lucide-react'
 import { format, parseISO, formatDistanceToNow } from 'date-fns'
 import {
   Button, StatusBadge, PriorityBadge, Avatar,
   Skeleton, SkeletonText, ErrorState,
 } from '../../shared/ui'
 import { useTicket } from './api/ticketApi'
+import { AssigneePicker } from './AssigneePicker'
+import { TicketTimeline } from './TicketTimeline'
+import { useUserName } from '../auth/usersApi'
 import { StatusUpdateModal } from './StatusUpdateModal'
 import { useAuth } from '../auth/AuthProvider'
 
@@ -40,7 +43,8 @@ function SkeletonDetail() {
 
 export function TicketDetailPage() {
   const { id }      = useParams<{ id: string }>()
-  const { isAgent } = useAuth()
+  const { user, isAgent } = useAuth()
+  const nameOf      = useUserName()
   const [statusModalOpen, setStatusModalOpen] = useState(false)
 
   const { data: ticket, isLoading, isError, refetch, error } = useTicket(id ?? '')
@@ -52,7 +56,7 @@ export function TicketDetailPage() {
     if (status === 404) {
       return (
         <div className="flex flex-col items-center justify-center gap-4 py-24 text-center px-6 animate-fade-in">
-          <p className="text-display text-slate-lighter font-mono">404</p>
+          <p className="text-display text-faint font-mono">404</p>
           <p className="text-subheading text-fg">Ticket not found</p>
           <p className="text-body text-slate">This ticket may have been deleted or you don't have access.</p>
           <Link to="/tickets">
@@ -118,7 +122,7 @@ export function TicketDetailPage() {
       </div>
 
       {/* Two-column layout on desktop */}
-      <div className="grid grid-cols-1 sm:grid-cols-[1fr_280px] gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6">
 
         {/* Left: description */}
         <div className="flex flex-col gap-6">
@@ -131,30 +135,9 @@ export function TicketDetailPage() {
             )}
           </div>
 
-          {/* Timeline placeholder — will be filled with ticket_events in Phase 3 polish */}
           <div className="rounded-lg border border-hairline bg-surface p-5">
-            <h2 className="text-caption font-medium text-slate uppercase tracking-wide mb-4">Activity</h2>
-            <div className="flex flex-col gap-3">
-              <TimelineItem
-                icon={<Clock size={13} />}
-                text="Ticket created"
-                time={format(createdAt, "MMM d 'at' HH:mm")}
-              />
-              {ticket.assigneeId && (
-                <TimelineItem
-                  icon={<UserCircle size={13} />}
-                  text={`Assigned to ${ticket.assigneeId.slice(0, 8)}`}
-                  time={format(updatedAt, "MMM d 'at' HH:mm")}
-                />
-              )}
-              {ticket.status !== 'OPEN' && (
-                <TimelineItem
-                  icon={<Tag size={13} />}
-                  text={`Status changed to ${ticket.status.replace('_', ' ')}`}
-                  time={format(updatedAt, "MMM d 'at' HH:mm")}
-                />
-              )}
-            </div>
+            <h2 className="mb-4 text-caption font-medium uppercase tracking-wide text-slate">Activity</h2>
+            <TicketTimeline ticketId={ticket.id} />
           </div>
         </div>
 
@@ -169,18 +152,20 @@ export function TicketDetailPage() {
           </MetaRow>
           <MetaRow label="Created by">
             <div className="flex items-center gap-2">
-              <Avatar name={ticket.creatorId.slice(0, 8)} size="sm" />
-              <span className="font-mono text-data">{ticket.creatorId.slice(0, 8)}</span>
+              <Avatar name={ticket.creatorId === user.id ? user.name : nameOf(ticket.creatorId)} size="sm" />
+              <span>{nameOf(ticket.creatorId)}</span>
             </div>
           </MetaRow>
           <MetaRow label="Assigned to">
-            {ticket.assigneeId ? (
+            {isAgent && ticket.status !== 'CLOSED' ? (
+              <AssigneePicker ticketId={ticket.id} assigneeId={ticket.assigneeId} />
+            ) : ticket.assigneeId ? (
               <div className="flex items-center gap-2">
-                <Avatar name={ticket.assigneeId.slice(0, 8)} size="sm" />
-                <span className="font-mono text-data">{ticket.assigneeId.slice(0, 8)}</span>
+                <Avatar name={ticket.assigneeId === user.id ? user.name : nameOf(ticket.assigneeId)} size="sm" />
+                <span>{nameOf(ticket.assigneeId)}</span>
               </div>
             ) : (
-              <span className="text-slate italic">Unassigned</span>
+              <span className="italic text-slate">Unassigned</span>
             )}
           </MetaRow>
           <MetaRow label="Created">
@@ -193,34 +178,28 @@ export function TicketDetailPage() {
               {format(updatedAt, 'MMM d, yyyy HH:mm')}
             </span>
           </MetaRow>
-          <MetaRow label="Version">
-            <span className="font-mono text-data text-slate">v{ticket.version}</span>
-          </MetaRow>
+          {ticket.conversationId && (
+            <MetaRow label="Source">
+              <Link
+                to={`/chat/${ticket.conversationId}`}
+                className="inline-flex items-center gap-1.5 rounded font-medium text-teal hover:text-teal-light"
+              >
+                <MessageSquare size={14} aria-hidden="true" /> View AI chat
+              </Link>
+            </MetaRow>
+          )}
         </div>
       </div>
 
       {ticket && (
         <StatusUpdateModal
+          key={ticket.status} // new status, new list of options: start with a fresh selection
           open={statusModalOpen}
           onClose={() => setStatusModalOpen(false)}
           ticketId={ticket.id}
           currentStatus={ticket.status}
         />
       )}
-    </div>
-  )
-}
-
-function TimelineItem({ icon, text, time }: { icon: React.ReactNode; text: string; time: string }) {
-  return (
-    <div className="flex items-start gap-3">
-      <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-slate-lighter text-slate mt-0.5">
-        {icon}
-      </span>
-      <div className="flex-1 min-w-0">
-        <p className="text-body text-fg">{text}</p>
-        <p className="text-caption font-mono text-slate">{time}</p>
-      </div>
     </div>
   )
 }

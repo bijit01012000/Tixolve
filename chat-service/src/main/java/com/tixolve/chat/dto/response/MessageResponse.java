@@ -17,13 +17,14 @@ public record MessageResponse(
         String chunkId,
         String documentId,
         String filename,
-        int    chunkIndex
+        int    chunkIndex,
+        String snippet
     ) {}
 
     public static MessageResponse from(Message m) {
         List<CitationRef> citations = m.getSourceChunks() == null ? List.of() :
             m.getSourceChunks().stream()
-                .map(c -> new CitationRef(c.chunkId(), c.documentId(), c.filename(), c.chunkIndex()))
+                .map(c -> new CitationRef(c.chunkId(), c.documentId(), c.filename(), c.chunkIndex(), c.snippet()))
                 .toList();
         return new MessageResponse(
             m.getId(), m.getConversationId(), m.getRole().name(),

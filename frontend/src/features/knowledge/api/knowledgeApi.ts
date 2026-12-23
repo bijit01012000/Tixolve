@@ -86,6 +86,7 @@ export function useUploadDocument() {
       form.append('file', file)
       const res = await api.post('/api/knowledge/documents', form, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 180_000, // 25 MB on a slow connection takes far longer than the 15 s default
       })
       return res.data
     },
@@ -97,7 +98,9 @@ export function useUploadDocument() {
       const status = (err as { response?: { status: number } })?.response?.status
       toast.error(status === 413
         ? 'File is too large to upload.'
-        : 'Upload failed. Please try again.')
+        : status === 400
+          ? 'That file is not a valid PDF.'
+          : 'Upload failed. Please try again.')
     },
   })
 }

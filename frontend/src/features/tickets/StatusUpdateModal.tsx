@@ -32,10 +32,9 @@ export function StatusUpdateModal({ open, onClose, ticketId, currentStatus }: Pr
   const options  = VALID_TRANSITIONS[currentStatus] ?? []
   const [selected, setSelected] = useState<TicketStatus>(options[0] ?? currentStatus)
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    await update.mutateAsync({ id: ticketId, newStatus: selected })
-    onClose()
+    update.mutate({ id: ticketId, newStatus: selected }, { onSuccess: onClose })
   }
 
   if (options.length === 0) return null

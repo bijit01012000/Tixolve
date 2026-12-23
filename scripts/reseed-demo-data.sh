@@ -5,7 +5,8 @@
 # Usage:
 #   ./scripts/reseed-demo-data.sh
 #
-# Safe to run any time the stack is up. Only touches ticket_db.
+# Safe to run any time the stack is up. Touches ticket_db, and adds
+# the demo profiles to auth_db if they are missing.
 # Reason it exists: k6 load-test runs and chat escalations leave hundreds of
 # synthetic rows; the interview demo needs a hand-sized, believable dataset.
 # =============================================================================
@@ -20,6 +21,9 @@ fi
 
 echo "→ seeding demo tickets (14 tickets across all statuses)…"
 docker exec -i tixolve-postgres psql -U tixolve -d ticket_db < scripts/seed-demo-data.sql
+
+echo "→ adding demo user profiles…"
+docker exec -i tixolve-postgres psql -q -U tixolve -d auth_db < scripts/seed-demo-users.sql
 
 echo "→ result:"
 docker exec tixolve-postgres psql -U tixolve -d ticket_db \

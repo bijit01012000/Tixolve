@@ -29,17 +29,23 @@ export function CreateTicketModal({ open, onClose }: Props) {
     return e
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     const errs = validate()
     if (Object.keys(errs).length) { setErrors(errs); return }
     setErrors({})
-    await create.mutateAsync({ subject: subject.trim(), description: description.trim(), priority })
-    handleClose()
+    // On failure the hook shows a toast and the form stays open with the text intact.
+    create.mutate(
+      { subject: subject.trim(), description: description.trim(), priority },
+      { onSuccess: resetAndClose },
+    )
   }
 
   function handleClose() {
-    if (create.isPending) return
+    if (!create.isPending) resetAndClose()
+  }
+
+  function resetAndClose() {
     setSubject('')
     setDescription('')
     setPriority('MEDIUM')

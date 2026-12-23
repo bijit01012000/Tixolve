@@ -1,13 +1,13 @@
 import { NavLink, useLocation } from 'react-router-dom'
-import { LayoutDashboard, Ticket, MessageSquare, Bell, Settings } from 'lucide-react'
+import { LayoutDashboard, Ticket, MessageSquare, Bell, BookOpen } from 'lucide-react'
 import { clsx } from 'clsx'
 
 const ITEMS = [
   { to: '/',              label: 'Home',          icon: LayoutDashboard },
   { to: '/tickets',       label: 'Tickets',       icon: Ticket          },
   { to: '/chat',          label: 'Chat',          icon: MessageSquare   },
-  { to: '/notifications', label: 'Notifications', icon: Bell            },
-  { to: '/settings',      label: 'Settings',      icon: Settings        },
+  { to: '/knowledge',     label: 'Knowledge',     icon: BookOpen        },
+  { to: '/notifications', label: 'Alerts',        icon: Bell            },
 ]
 
 export function BottomNav() {
@@ -16,7 +16,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed bottom-0 left-0 right-0 z-40 flex h-bottomnav border-t border-hairline bg-base sm:hidden"
+      className="fixed bottom-0 left-0 right-0 z-40 flex h-bottomnav border-t border-hairline bg-ink/90 backdrop-blur-md sm:hidden"
     >
       {ITEMS.map(({ to, label, icon: Icon }) => {
         const active = to === '/' ? pathname === '/' : pathname.startsWith(to)

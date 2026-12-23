@@ -31,6 +31,7 @@ import java.util.UUID;
  */
 public record UserResponse(
         UUID        id,
+        String      keycloakId,    // the user ID other services store (JWT sub)
         String      tenantId,
         String      email,
         String      displayName,
@@ -52,6 +53,7 @@ public record UserResponse(
 
         return new UserResponse(
                 user.getId(),
+                user.getKeycloakId(),
                 user.getTenantId(),
                 user.getEmail(),
                 user.getDisplayName(),
@@ -69,6 +71,7 @@ public record UserResponse(
     public static UserResponse fromWithoutRoles(User user) {
         return new UserResponse(
                 user.getId(),
+                user.getKeycloakId(),
                 user.getTenantId(),
                 user.getEmail(),
                 user.getDisplayName(),

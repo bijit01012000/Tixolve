@@ -25,21 +25,22 @@ function getTitle(pathname: string): string {
 interface TopBarProps {
   onMenuClick:      () => void
   sidebarCollapsed: boolean
+  showMenu:         boolean   // phones use the bottom nav, so there is no sidebar to toggle
 }
 
-export function TopBar({ onMenuClick, sidebarCollapsed }: TopBarProps) {
+export function TopBar({ onMenuClick, sidebarCollapsed, showMenu }: TopBarProps) {
   const { pathname } = useLocation()
-  const { user, isAdmin } = useAuth()
+  const { user } = useAuth()
   const { unreadCount } = useNotifications()
 
   return (
     <header className={clsx(
       'sticky top-0 z-30 h-topbar flex items-center justify-between',
-      'border-b border-hairline bg-base/80 backdrop-blur-md px-4 sm:px-6 gap-4',
+      'border-b border-hairline bg-base/60 backdrop-blur-md px-4 sm:px-6 gap-4',
     )}>
       {/* Left: menu + page title */}
       <div className="flex items-center gap-3 min-w-0">
-        <button
+        {showMenu && <button
           onClick={onMenuClick}
           className="rounded p-1.5 text-muted hover:text-fg hover:bg-slate-lighter transition-colors focus-visible:ring-2 focus-visible:ring-teal flex-shrink-0"
           aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
@@ -48,7 +49,7 @@ export function TopBar({ onMenuClick, sidebarCollapsed }: TopBarProps) {
             ? <Menu size={18} aria-hidden="true" />
             : <PanelLeftClose size={18} aria-hidden="true" />
           }
-        </button>
+        </button>}
         <h1 className="text-subheading text-fg truncate">{getTitle(pathname)}</h1>
       </div>
 
@@ -71,16 +72,14 @@ export function TopBar({ onMenuClick, sidebarCollapsed }: TopBarProps) {
             </span>
           )}
         </Link>
-        {user && (
-          <div className="flex items-center gap-2 pl-1">
-            <Avatar name={user.name} size="sm" />
-            {isAdmin && (
-              <span className="hidden md:block text-caption text-muted font-mono">
-                {user.name}
-              </span>
-            )}
-          </div>
-        )}
+        <Link
+          to="/settings"
+          className="flex items-center gap-2 rounded-full py-0.5 pl-0.5 pr-0.5 transition-colors hover:bg-slate-lighter md:pr-3"
+          aria-label="Your profile and settings"
+        >
+          <Avatar name={user.name} size="sm" />
+          <span className="hidden text-caption font-medium text-muted md:block">{user.name}</span>
+        </Link>
       </div>
     </header>
   )

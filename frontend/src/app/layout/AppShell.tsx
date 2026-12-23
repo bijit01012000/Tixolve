@@ -29,7 +29,7 @@ export function AppShell() {
   }, [isDesktop])
 
   return (
-    <div className="flex h-screen overflow-hidden bg-base">
+    <div className="flex h-screen overflow-hidden app-backdrop">
       {/* Sidebar — hidden on mobile, icon-collapsed on tablet, full on desktop */}
       {isTablet && (
         <Sidebar collapsed={collapsed} />
@@ -37,7 +37,7 @@ export function AppShell() {
 
       {/* Main content area */}
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
-        <TopBar onMenuClick={() => setCollapsed((c) => !c)} sidebarCollapsed={collapsed} />
+        <TopBar onMenuClick={() => setCollapsed((c) => !c)} sidebarCollapsed={collapsed} showMenu={isTablet} />
 
         <main
           id="main-content"

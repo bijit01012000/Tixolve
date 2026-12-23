@@ -125,8 +125,8 @@ export function Sidebar({ collapsed }: SidebarProps) {
         {!collapsed && (
           <>
             <div className="flex-1 min-w-0">
-              <p className="text-caption font-medium text-fg truncate">{user?.name}</p>
-              <p className="text-[10px] text-faint truncate font-mono uppercase">{user?.role?.replace('ROLE_', '')}</p>
+              <p className="text-caption font-medium text-fg truncate">{user.name}</p>
+              <p className="text-[10px] text-faint truncate font-mono uppercase">{user.role.replace('ROLE_', '')}</p>
             </div>
             <button
               onClick={logout}

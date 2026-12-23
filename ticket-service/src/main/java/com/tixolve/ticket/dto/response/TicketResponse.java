@@ -18,7 +18,8 @@ public record TicketResponse(
         Priority     priority,
         UUID         conversationId,
         Instant      createdAt,
-        Instant      updatedAt
+        Instant      updatedAt,
+        Long         version
 ) {
     public static TicketResponse from(Ticket ticket) {
         return new TicketResponse(
@@ -32,7 +33,8 @@ public record TicketResponse(
                 ticket.getPriority(),
                 ticket.getConversationId(),
                 ticket.getCreatedAt(),
-                ticket.getUpdatedAt()
+                ticket.getUpdatedAt(),
+                ticket.getVersion()
         );
     }
 }

@@ -3,9 +3,9 @@ import { useParams, useNavigate, Link } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
 import { Plus, MessageSquare, PanelLeftOpen } from 'lucide-react'
 import { clsx } from 'clsx'
-import { Button, Spinner, Skeleton, EmptyState } from '../../shared/ui'
+import { Button, Skeleton, EmptyState } from '../../shared/ui'
 import { MessageThread } from './MessageThread'
-import { useConversations, useCreateConversation } from './api/chatApi'
+import { NEW_TITLE, useConversations, useCreateConversation } from './api/chatApi'
 
 export function ChatPage() {
   const { conversationId } = useParams<{ conversationId: string }>()
@@ -16,8 +16,9 @@ export function ChatPage() {
   const createConversation  = useCreateConversation()
 
   async function handleNew() {
-    const title = `Chat · ${format(new Date(), 'MMM d, HH:mm')}`
-    const conversation = await createConversation.mutateAsync(title)
+    // The hook already shows a toast if this fails.
+    const conversation = await createConversation.mutateAsync(NEW_TITLE).catch(() => null)
+    if (!conversation) return
     setMobileListOpen(false)
     navigate(`/chat/${conversation.id}`)
   }
@@ -29,7 +30,7 @@ export function ChatPage() {
       {/* Conversation list — persistent on desktop, drawer on mobile */}
       <aside
         className={clsx(
-          'flex w-72 flex-shrink-0 flex-col border-r border-hairline bg-surface',
+          'flex w-72 flex-shrink-0 flex-col border-r border-hairline bg-ink md:bg-ink/60',
           'md:relative md:translate-x-0',
           'absolute inset-y-0 left-0 z-20 transition-transform duration-200',
           mobileListOpen ? 'translate-x-0 shadow-modal' : '-translate-x-full md:shadow-none',
@@ -115,7 +116,7 @@ export function ChatPage() {
         </button>
 
         {conversationId ? (
-          <MessageThread conversationId={conversationId} />
+          <MessageThread key={conversationId} conversationId={conversationId} onNew={handleNew} />
         ) : (
           <div className="flex flex-1 items-center justify-center">
             <EmptyState
@@ -124,7 +125,7 @@ export function ChatPage() {
               body="Pick a conversation from the list, or start a new one to ask the AI assistant about your company knowledge."
               action={
                 <Button size="sm" onClick={handleNew} loading={createConversation.isPending}>
-                  {createConversation.isPending ? <Spinner size="sm" /> : <Plus size={14} />}
+                  <Plus size={14} aria-hidden="true" />
                   New conversation
                 </Button>
               }

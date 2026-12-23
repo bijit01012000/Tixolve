@@ -13,6 +13,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 @Component
 public class OutboxEventPoller {
@@ -40,7 +43,18 @@ public class OutboxEventPoller {
                 .setHeader("eventId", event.getId().toString())
                 .build();
 
-            kafkaTemplate.send(message);
+            // Wait for the broker's ack before marking the row published. send() is
+            // async: marking first would lose the event if the send then failed.
+            // On failure, stop: later events stay queued, so order is preserved.
+            try {
+                kafkaTemplate.send(message).get(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (ExecutionException | TimeoutException e) {
+                log.warn("Outbox publish failed for eventId={}, will retry: {}", event.getId(), e.toString());
+                return;
+            }
 
             event.markPublished();
             outboxRepository.save(event);

@@ -5,7 +5,7 @@ import { Button } from '../../shared/ui'
 export function NotFoundPage() {
   return (
     <div className="flex flex-col items-center justify-center min-h-screen gap-5 text-center px-6 bg-base">
-      <p className="text-[6rem] font-bold font-mono text-slate-lighter leading-none">404</p>
+      <p className="text-[6rem] font-bold font-mono text-faint leading-none">404</p>
       <div className="flex flex-col gap-2">
         <h1 className="text-heading text-fg">Page not found</h1>
         <p className="text-body text-slate max-w-xs">

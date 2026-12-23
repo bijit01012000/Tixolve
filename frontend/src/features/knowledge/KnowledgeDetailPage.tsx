@@ -9,6 +9,7 @@ import { DocumentStatusBadge } from './DocumentStatusBadge'
 import { formatBytes } from './KnowledgePage'
 import { useDocument, useDeleteDocument } from './api/knowledgeApi'
 import { useAuth } from '../auth/AuthProvider'
+import { useUserName } from '../auth/usersApi'
 
 function MetaRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -23,16 +24,15 @@ export function KnowledgeDetailPage() {
   const { documentId } = useParams<{ documentId: string }>()
   const { isAdmin } = useAuth()
   const navigate = useNavigate()
+  const nameOf = useUserName()
   const [deleteOpen, setDeleteOpen] = useState(false)
 
   const { data: doc, isLoading, isError, refetch, error } = useDocument(documentId ?? '')
   const deleteDocument = useDeleteDocument()
 
-  async function confirmDelete() {
+  function confirmDelete() {
     if (!doc) return
-    await deleteDocument.mutateAsync(doc.id)
-    setDeleteOpen(false)
-    navigate('/knowledge')
+    deleteDocument.mutate(doc.id, { onSuccess: () => navigate('/knowledge') })
   }
 
   if (isLoading) {
@@ -50,7 +50,7 @@ export function KnowledgeDetailPage() {
     if (status === 404) {
       return (
         <div className="flex flex-col items-center gap-4 px-6 py-24 text-center">
-          <p className="font-mono text-display text-slate-lighter">404</p>
+          <p className="font-mono text-display text-faint">404</p>
           <p className="text-subheading text-fg">Document not found</p>
           <Link to="/knowledge">
             <Button variant="secondary" size="sm"><ArrowLeft size={14} /> Back to knowledge base</Button>
@@ -100,8 +100,8 @@ export function KnowledgeDetailPage() {
         <div className="mb-6 flex items-start gap-2 rounded-lg border border-error/30 bg-error-light px-4 py-3">
           <AlertTriangle size={15} className="mt-0.5 flex-shrink-0 text-error" aria-hidden="true" />
           <div>
-            <p className="text-caption font-medium text-error-dark">Ingestion failed</p>
-            <p className="mt-0.5 font-mono text-caption text-error-dark">{doc.errorMessage}</p>
+            <p className="text-caption font-medium text-error">Ingestion failed</p>
+            <p className="mt-0.5 font-mono text-caption text-error">{doc.errorMessage}</p>
           </div>
         </div>
       )}
@@ -117,8 +117,8 @@ export function KnowledgeDetailPage() {
         <MetaRow label="Type"><span className="font-mono text-data text-slate">{doc.contentType}</span></MetaRow>
         <MetaRow label="Uploaded by">
           <div className="flex items-center gap-2">
-            <Avatar name={doc.uploadedBy.slice(0, 8)} size="sm" />
-            <span className="font-mono text-data">{doc.uploadedBy.slice(0, 8)}</span>
+            <Avatar name={nameOf(doc.uploadedBy)} size="sm" />
+            <span>{nameOf(doc.uploadedBy)}</span>
           </div>
         </MetaRow>
         <MetaRow label="Uploaded">

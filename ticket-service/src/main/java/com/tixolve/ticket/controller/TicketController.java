@@ -3,6 +3,7 @@ package com.tixolve.ticket.controller;
 import com.tixolve.ticket.dto.request.AssignTicketRequest;
 import com.tixolve.ticket.dto.request.CreateTicketRequest;
 import com.tixolve.ticket.dto.request.UpdateTicketStatusRequest;
+import com.tixolve.ticket.dto.response.TicketEventResponse;
 import com.tixolve.ticket.dto.response.TicketResponse;
 import com.tixolve.ticket.entity.enums.TicketStatus;
 import com.tixolve.ticket.exception.ErrorResponse;
@@ -19,10 +20,12 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -60,13 +63,15 @@ public class TicketController {
     @Operation(summary = "List tickets for the current tenant",
             description = "Paginated. Optionally filter by status.")
     public ResponseEntity<Page<TicketResponse>> list(
+            @RequestHeader("X-User-Id")   String userId,
             @RequestHeader("X-Tenant-Id") String tenantId,
+            Authentication auth,
             @RequestParam(required = false) TicketStatus status,
             @RequestParam(defaultValue = "0")  int page,
             @RequestParam(defaultValue = "20") int size) {
 
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-        return ResponseEntity.ok(ticketService.listTickets(tenantId, status, pageable));
+        return ResponseEntity.ok(ticketService.listTickets(tenantId, userId, isStaff(auth), status, pageable));
     }
 
     @GetMapping("/{id}")
@@ -76,9 +81,23 @@ public class TicketController {
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public ResponseEntity<TicketResponse> get(
             @PathVariable UUID id,
-            @RequestHeader("X-Tenant-Id") String tenantId) {
+            @RequestHeader("X-User-Id")   String userId,
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            Authentication auth) {
 
-        return ResponseEntity.ok(ticketService.getTicket(id, tenantId));
+        return ResponseEntity.ok(ticketService.getTicket(id, tenantId, userId, isStaff(auth)));
+    }
+
+    @GetMapping("/{id}/events")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Get a ticket's audit timeline, oldest first")
+    public ResponseEntity<List<TicketEventResponse>> events(
+            @PathVariable UUID id,
+            @RequestHeader("X-User-Id")   String userId,
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            Authentication auth) {
+
+        return ResponseEntity.ok(ticketService.getEvents(id, tenantId, userId, isStaff(auth)));
     }
 
     @PatchMapping("/{id}/status")
@@ -102,8 +121,14 @@ public class TicketController {
     public ResponseEntity<TicketResponse> assign(
             @PathVariable UUID id,
             @RequestBody @Valid AssignTicketRequest request,
+            @RequestHeader("X-User-Id")   String changedBy,
             @RequestHeader("X-Tenant-Id") String tenantId) {
 
-        return ResponseEntity.ok(ticketService.assignTicket(id, request, tenantId));
+        return ResponseEntity.ok(ticketService.assignTicket(id, request, changedBy, tenantId));
+    }
+
+    private static boolean isStaff(Authentication auth) {
+        return auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_AGENT") || a.getAuthority().equals("ROLE_ADMIN"));
     }
 }

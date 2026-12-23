@@ -23,6 +23,22 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(error(400, message));
     }
 
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, Object>> handleBadRequest(IllegalArgumentException ex) {
+        return ResponseEntity.badRequest().body(error(400, ex.getMessage()));
+    }
+
+    // Without these two, the catch-all below would turn them into a 500.
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<Map<String, Object>> handleForbidden(Exception ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(error(403, "Insufficient permissions"));
+    }
+
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, Object>> handleTooLarge(Exception ex) {
+        return ResponseEntity.status(413).body(error(413, "File is too large"));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGeneric(Exception ex) {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)

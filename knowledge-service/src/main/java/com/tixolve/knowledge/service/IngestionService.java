@@ -20,7 +20,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import java.io.InputStream;
 import java.time.Instant;
@@ -96,6 +95,11 @@ public class IngestionService {
 
             String text = extractText(doc.getS3Key());
             log.info("Extracted {} chars from document {}", text.length(), documentId);
+
+            if (text.isBlank()) {
+                throw new IllegalStateException(
+                    "No readable text found. Scanned PDFs need OCR before they can be uploaded.");
+            }
 
             // ── Step 3: Chunk ─────────────────────────────────────────────────
             job.setStatus(JobStatus.CHUNKING);
@@ -220,9 +224,13 @@ public class IngestionService {
     // ── Transactional completion: mark complete + write outbox ────────────────
     // Both writes in one transaction — outbox pattern ensures the event is
     // never lost even if Kafka is down when the job completes.
+    //
+    // TransactionTemplate, not @Transactional: these are called from ingest() in
+    // the same class, so the call bypasses the Spring proxy and the annotation
+    // would be silently ignored.
 
-    @Transactional
-    protected void completeIngestion(Document doc, IngestionJob job, int chunkCount) {
+    private void completeIngestion(Document doc, IngestionJob job, int chunkCount) {
+        txTemplate.executeWithoutResult(status -> {
         job.markCompleted(chunkCount);
         jobRepository.save(job);
 
@@ -235,10 +243,11 @@ public class IngestionService {
         outboxRepository.save(new OutboxEvent(
             doc.getId().toString(), "Document", "document.ingested", payload
         ));
+        });
     }
 
-    @Transactional
-    protected void failIngestion(Document doc, IngestionJob job, String errorMessage) {
+    private void failIngestion(Document doc, IngestionJob job, String errorMessage) {
+        txTemplate.executeWithoutResult(status -> {
         job.markFailed(errorMessage);
         jobRepository.save(job);
 
@@ -246,6 +255,7 @@ public class IngestionService {
         doc.setErrorMessage(errorMessage);
         doc.setUpdatedAt(Instant.now());
         documentRepository.save(doc);
+        });
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

@@ -18,6 +18,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 @Service
@@ -51,6 +54,7 @@ public class DocumentService {
     public DocumentResponse upload(MultipartFile file, String tenantId, String uploadedBy) {
         String originalName = file.getOriginalFilename() != null
             ? file.getOriginalFilename() : "document.pdf";
+        requirePdf(file);
         String s3Key = "documents/" + tenantId + "/" + UUID.randomUUID() + "/" + originalName;
 
         s3StorageService.upload(s3Key, file);
@@ -76,6 +80,17 @@ public class DocumentService {
 
         log.info("Document queued for ingestion: documentId={} tenantId={}", doc.getId(), tenantId);
         return DocumentResponse.from(doc);
+    }
+
+    /** Checks the file's own header: the name and content type come from the client. */
+    private static void requirePdf(MultipartFile file) {
+        try (var in = file.getInputStream()) {
+            if (!new String(in.readNBytes(5), StandardCharsets.US_ASCII).equals("%PDF-")) {
+                throw new IllegalArgumentException("Only PDF files are supported");
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Transactional(readOnly = true)

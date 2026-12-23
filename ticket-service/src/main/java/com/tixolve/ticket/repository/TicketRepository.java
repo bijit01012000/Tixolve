@@ -15,6 +15,11 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
 
     Page<Ticket> findByTenantIdAndStatus(String tenantId, TicketStatus status, Pageable pageable);
 
+    Page<Ticket> findByTenantIdAndCreatorId(String tenantId, String creatorId, Pageable pageable);
+
+    Page<Ticket> findByTenantIdAndCreatorIdAndStatus(
+            String tenantId, String creatorId, TicketStatus status, Pageable pageable);
+
     /** Tenant-scoped lookup — prevents cross-tenant data access */
     Optional<Ticket> findByIdAndTenantId(UUID id, String tenantId);
 

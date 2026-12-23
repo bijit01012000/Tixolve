@@ -26,7 +26,7 @@ public class Message {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
 
-    // JSONB column: [{chunkId, documentId, filename, chunkIndex}]
+    // JSONB column: [{chunkId, documentId, filename, chunkIndex, snippet}]
     // Stored as JSON for flexible schema evolution; read back as List<CitationRef>
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "source_chunks", columnDefinition = "jsonb")
@@ -57,6 +57,7 @@ public class Message {
         String chunkId,
         String documentId,
         String filename,
-        int    chunkIndex
+        int    chunkIndex,
+        String snippet      // excerpt shown in the citation popover; null on older rows
     ) {}
 }

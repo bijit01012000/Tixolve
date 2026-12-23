@@ -20,6 +20,7 @@ import org.springframework.data.domain.*;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
@@ -32,6 +33,7 @@ public class ChatService {
 
     private static final Logger log = LoggerFactory.getLogger(ChatService.class);
 
+    private static final String DEFAULT_TITLE     = "New conversation";
     private static final String ESCALATION_MARKER = "I don't have enough information";
 
     private final ConversationRepository conversationRepository;
@@ -42,6 +44,7 @@ public class ChatService {
     private final ObjectMapper           objectMapper;
     private final Counter                messagesTotal;
     private final Counter                messagesEscalated;
+    private final TransactionTemplate    txTemplate;
 
     @Value("${app.chat.system-prompt}")           private String systemPrompt;
     @Value("${app.chat.max-history-messages:10}") private int    maxHistory;
@@ -52,13 +55,15 @@ public class ChatService {
                        KnowledgeServiceClient knowledgeClient,
                        ChatClient chatClient,
                        ObjectMapper objectMapper,
-                       MeterRegistry meterRegistry) {
+                       MeterRegistry meterRegistry,
+                       TransactionTemplate txTemplate) {
         this.conversationRepository = conversationRepository;
         this.messageRepository      = messageRepository;
         this.outboxRepository       = outboxRepository;
         this.knowledgeClient        = knowledgeClient;
         this.chatClient             = chatClient;
         this.objectMapper           = objectMapper;
+        this.txTemplate             = txTemplate;
         this.messagesTotal          = Counter.builder("chat.messages")
             .description("Assistant responses completed")
             .register(meterRegistry);
@@ -85,8 +90,9 @@ public class ChatService {
     }
 
     @Transactional(readOnly = true)
-    public ConversationResponse getConversation(UUID id, String tenantId) {
-        Conversation conv = load(id, tenantId);
+    public ConversationResponse getConversation(UUID id, String tenantId, String userId, boolean staff) {
+        // Staff can read any conversation in the tenant: escalated tickets link to them.
+        Conversation conv = load(id, tenantId, userId, staff);
         List<MessageResponse> messages = messageRepository
             .findByConversationIdOrderByCreatedAtAsc(id)
             .stream().map(MessageResponse::from).toList();
@@ -111,7 +117,7 @@ public class ChatService {
 
     private void doStreamChat(UUID conversationId, String userContent,
                                String tenantId, String userId, SseEmitter emitter) throws Exception {
-        Conversation conv = load(conversationId, tenantId);
+        Conversation conv = load(conversationId, tenantId, userId, false); // only the owner may write
         if (conv.getStatus() == ConversationStatus.ESCALATED ||
             conv.getStatus() == ConversationStatus.CLOSED) {
             sendError(emitter, "Conversation is " + conv.getStatus().name().toLowerCase());
@@ -157,25 +163,36 @@ public class ChatService {
                     if (escalate) messagesEscalated.increment();
 
                     // ── Step 5: Persist assistant message + outbox (if escalating) ──
-                    List<Message.CitationRef> citationRefs = toCitationRefs(chunks);
-                    Message assistantMsg = saveMessage(
-                        conversationId, MessageRole.ASSISTANT, response, citationRefs);
-                    updateConversationTimestamp(conversationId);
-
-                    String escalatedTicketId = null;
-                    if (escalate) {
-                        escalatedTicketId = handleEscalation(conv, userContent, tenantId, userId);
-                    }
+                    // One transaction: the answer, the conversation status and the
+                    // outbox event commit together or not at all. TransactionTemplate,
+                    // not @Transactional: this is a call within the same class, which
+                    // bypasses the Spring proxy, so the annotation would do nothing.
+                    // An "I don't know" answer is not grounded in any source.
+                    List<Message.CitationRef> citationRefs = escalate ? List.of() : toCitationRefs(chunks);
+                    Message assistantMsg = txTemplate.execute(status -> {
+                        Message saved = messageRepository.save(new Message(
+                            conversationId, MessageRole.ASSISTANT, response, citationRefs));
+                        updateConversation(conversationId, userContent, escalate);
+                        if (escalate) {
+                            outboxRepository.save(new OutboxEvent(
+                                conversationId.toString(), "Conversation", "chat.escalated",
+                                buildEscalationPayload(conversationId, tenantId, userId, userContent)));
+                            log.info("Conversation escalated: conversationId={} tenantId={}", conversationId, tenantId);
+                        }
+                        return saved;
+                    });
 
                     // ── Step 6: Send done event with metadata ─────────────────────
                     List<MessageResponse.CitationRef> responseCitations =
                         citationRefs.stream()
                             .map(c -> new MessageResponse.CitationRef(
-                                c.chunkId(), c.documentId(), c.filename(), c.chunkIndex()))
+                                c.chunkId(), c.documentId(), c.filename(), c.chunkIndex(), c.snippet()))
                             .toList();
 
+                    // The ticket ID is not known yet: ticket-service creates the ticket from
+                    // the Kafka event, then TicketCreatedConsumer links it to the conversation.
                     StreamDoneEvent done = new StreamDoneEvent(
-                        assistantMsg.getId(), responseCitations, escalate, escalatedTicketId);
+                        assistantMsg.getId(), responseCitations, escalate, null);
                     emitter.send(SseEmitter.event()
                         .name("done")
                         .data(objectMapper.writeValueAsString(done)));
@@ -235,49 +252,43 @@ public class ChatService {
     // Phase 6 will add ticket-service integration via the chat.escalated Kafka event.
 
     private boolean shouldEscalate(String response) {
-        return response.contains(ESCALATION_MARKER);
-    }
-
-    @Transactional
-    protected String handleEscalation(Conversation conv, String summary,
-                                       String tenantId, String userId) {
-        conv.setStatus(ConversationStatus.ESCALATED);
-        conv.setUpdatedAt(Instant.now());
-        conversationRepository.save(conv);
-
-        String payload = buildEscalationPayload(conv.getId(), tenantId, userId, summary);
-        outboxRepository.save(new OutboxEvent(
-            conv.getId().toString(), "Conversation", "chat.escalated", payload));
-
-        log.info("Conversation escalated: conversationId={} tenantId={}", conv.getId(), tenantId);
-        return null; // ticket ID populated by ticket-service in Phase 6
+        return response.replace('\u2019', '\'').contains(ESCALATION_MARKER); // models may emit a curly apostrophe
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    @Transactional
-    protected Message saveMessage(UUID conversationId, MessageRole role, String content,
+    private Message saveMessage(UUID conversationId, MessageRole role, String content,
                                    List<Message.CitationRef> citations) {
         return messageRepository.save(new Message(conversationId, role, content, citations));
     }
 
-    @Transactional
-    protected void updateConversationTimestamp(UUID conversationId) {
-        conversationRepository.findById(conversationId).ifPresent(c -> {
+    /** Runs inside the completion transaction. Re-reads the row so no stale copy is written back. */
+    private void updateConversation(UUID id, String userContent, boolean escalate) {
+        conversationRepository.findById(id).ifPresent(c -> {
+            // Name the conversation after its first question; the UI creates it as "New conversation".
+            if (DEFAULT_TITLE.equals(c.getTitle())) c.setTitle(excerpt(userContent, 60));
+            if (escalate) c.setStatus(ConversationStatus.ESCALATED);
             c.setUpdatedAt(Instant.now());
             conversationRepository.save(c);
         });
     }
 
-    private Conversation load(UUID id, String tenantId) {
+    /** 404 for someone else's conversation, so its existence is not revealed. */
+    private Conversation load(UUID id, String tenantId, String userId, boolean staff) {
         return conversationRepository.findByIdAndTenantId(id, tenantId)
+            .filter(c -> staff || c.getUserId().equals(userId))
             .orElseThrow(() -> new ConversationNotFoundException(id.toString()));
+    }
+
+    private static String excerpt(String text, int max) {
+        String flat = text.strip().replaceAll("\\s+", " ");
+        return flat.length() <= max ? flat : flat.substring(0, max - 1).stripTrailing() + "…";
     }
 
     private List<Message.CitationRef> toCitationRefs(List<ChunkResult> chunks) {
         return chunks.stream()
             .map(c -> new Message.CitationRef(
-                c.chunkId(), c.documentId(), c.filename(), c.chunkIndex()))
+                c.chunkId(), c.documentId(), c.filename(), c.chunkIndex(), excerpt(c.content(), 280)))
             .toList();
     }
 

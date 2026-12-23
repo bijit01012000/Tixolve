@@ -90,6 +90,7 @@
   ],
   "users": [
     {
+      "id": "00000000-0000-4000-8000-000000000001",
       "username": "admin@tixolve.local",
       "email": "admin@tixolve.local",
       "firstName": "Admin",
@@ -113,6 +114,7 @@
       }
     },
     {
+      "id": "00000000-0000-4000-8000-000000000002",
       "username": "agent@tixolve.local",
       "email": "agent@tixolve.local",
       "firstName": "Support",
@@ -136,6 +138,7 @@
       }
     },
     {
+      "id": "00000000-0000-4000-8000-000000000003",
       "username": "user@tixolve.local",
       "email": "user@tixolve.local",
       "firstName": "Test",

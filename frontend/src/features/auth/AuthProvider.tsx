@@ -1,6 +1,9 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
+import { Zap } from 'lucide-react'
 import keycloak from '../../shared/lib/keycloak'
+import api from '../../shared/lib/axios'
+import { Button, Spinner } from '../../shared/ui'
 
 interface AuthUser {
   id:       string
@@ -11,71 +14,90 @@ interface AuthUser {
 }
 
 interface AuthContextValue {
-  user:          AuthUser | null
-  isLoading:     boolean
-  isAdmin:       boolean
-  isAgent:       boolean
-  logout:        () => void
+  user:    AuthUser
+  isAdmin: boolean
+  isAgent: boolean   // agents and admins
+  logout:  () => void
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-// keycloak-js throws if .init() is called twice — React StrictMode's dev-mode
-// double-mount used to trigger that. Module-level singleton guard: the first
-// init wins, the second mount reuses the same promise. No behavior change in prod.
+// keycloak-js throws if .init() is called twice, and React StrictMode mounts
+// twice in dev, so both mounts share one promise.
 let initPromise: Promise<boolean> | null = null
 function initKeycloak() {
-  if (!initPromise) {
-    initPromise = keycloak.init({
-      onLoad:           'login-required',
-      pkceMethod:       'S256',
-      checkLoginIframe: false,
-    })
-  }
+  initPromise ??= keycloak.init({
+    onLoad:           'login-required',
+    pkceMethod:       'S256',
+    checkLoginIframe: false,
+  })
   return initPromise
 }
 
+function readUser(): AuthUser {
+  const t     = (keycloak.tokenParsed ?? {}) as Record<string, unknown>
+  const roles = (t['realm_access'] as { roles?: string[] } | undefined)?.roles ?? []
+  return {
+    id:       String(t['sub'] ?? ''),
+    email:    String(t['email'] ?? ''),
+    name:     String(t['name'] ?? t['preferred_username'] ?? ''),
+    tenantId: String(t['tenant_id'] ?? 'default'),
+    role:     roles.includes('ROLE_ADMIN') ? 'ROLE_ADMIN'
+            : roles.includes('ROLE_AGENT') ? 'ROLE_AGENT'
+            : 'ROLE_USER',
+  }
+}
+
+/** Renders the app only once the user is signed in. */
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser]         = useState<AuthUser | null>(null)
-  const [isLoading, setLoading] = useState(true)
+  const [user, setUser]     = useState<AuthUser | null>(null)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     initKeycloak()
       .then((authenticated) => {
-        if (authenticated && keycloak.tokenParsed) {
-          const parsed = keycloak.tokenParsed as Record<string, unknown>
-          const roles  = (parsed['realm_access'] as { roles?: string[] })?.roles ?? []
-          const role   = roles.includes('ROLE_ADMIN')
-            ? 'ROLE_ADMIN'
-            : roles.includes('ROLE_AGENT')
-              ? 'ROLE_AGENT'
-              : 'ROLE_USER'
-
-          setUser({
-            id:       String(parsed['sub']      ?? ''),
-            email:    String(parsed['email']    ?? ''),
-            name:     String(parsed['name']     ?? parsed['preferred_username'] ?? ''),
-            tenantId: String(parsed['tenant_id']?? 'default'),
-            role,
-          })
-        }
+        if (!authenticated) { setFailed(true); return }
+        setUser(readUser())
+        // Creates the auth-service profile on first login, so agents can see this
+        // person's name. Nothing on screen depends on it, so failures are ignored.
+        api.get('/api/auth/users/me').catch(() => {})
       })
-      .finally(() => setLoading(false))
+      .catch(() => setFailed(true))
   }, [])
 
-  const logout = () => keycloak.logout({ redirectUri: window.location.origin })
+  if (!user) {
+    return (
+      <div className="app-backdrop flex min-h-screen flex-col items-center justify-center gap-6 px-6 text-center">
+        <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-gradient-to-br from-teal to-teal-dark shadow-glow">
+          <Zap size={26} className="text-[#07181A]" aria-hidden="true" />
+        </div>
+        {failed ? (
+          <div role="alert" className="flex flex-col items-center gap-4">
+            <div>
+              <p className="text-subheading text-fg">We couldn't reach the sign-in service</p>
+              <p className="mt-1 text-body text-muted">It may still be starting up. Try again in a moment.</p>
+            </div>
+            <Button onClick={() => window.location.reload()}>Try again</Button>
+          </div>
+        ) : (
+          <p role="status" className="flex items-center gap-2 text-body text-muted">
+            <Spinner size="sm" /> Signing you in…
+          </p>
+        )}
+      </div>
+    )
+  }
 
   const value: AuthContextValue = {
     user,
-    isLoading,
-    isAdmin: user?.role === 'ROLE_ADMIN',
-    isAgent: user?.role === 'ROLE_AGENT' || user?.role === 'ROLE_ADMIN',
-    logout,
+    isAdmin: user.role === 'ROLE_ADMIN',
+    isAgent: user.role !== 'ROLE_USER',
+    logout:  () => keycloak.logout({ redirectUri: window.location.origin + '/' }),
   }
-
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext)
   if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>')
