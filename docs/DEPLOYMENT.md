@@ -2,7 +2,7 @@
 
 > This project deploys as **one `docker-compose.yml` on any Docker host** — no Kubernetes, no per-service services. Every public URL is centralized in a handful of `PUBLIC_*` environment variables, so a remote environment is a single `.env` change plus a rebuild.
 >
-> LLM for demos: **OpenCode Zen API** (`CHAT_SPRING_PROFILES_ACTIVE=docker,opencode`) — Ollama runs only for *embeddings* (small, cheap). Keep `ollama` service running; skip pulling any chat model.
+> LLM for demos: **Claude API** (`CHAT_SPRING_PROFILES_ACTIVE=docker,claude`, billed per use) — Ollama runs only for *embeddings* (small, cheap). Keep `ollama` service running; skip pulling any chat model.
 
 ---
 
@@ -52,7 +52,7 @@ Your Mac builds **arm64** images (Apple Silicon). Match the target:
    python3 scripts/generate-demo-handbook.py /tmp/tixolve-handbook.pdf
    ```
    Upload via the Knowledge page; status goes PENDING → PROCESSING → COMPLETED
-4. Chat: ask *"What is the warranty period for the TIX-4400?"* → streamed answer citing the handbook (fast, via Zen)
+4. Chat: ask *"What is the warranty period for the TIX-4400?"* → streamed answer citing the handbook (via Claude)
 5. Escalation: ask something the docs can't answer → ticket auto-created + notification appears
 6. Tickets page: update a status → notification + `ticket_events` timeline
 
@@ -78,7 +78,7 @@ The A1 allowance was reportedly halved in June 2026 to **2 OCPU / 12GB**. Check 
 4. Demo per section 4.
 
 - **Changing the hostname** needs a fresh realm import: `docker compose down -v`, delete `.env`, re-run. This deletes all demo data.
-- **Free chat models change often.** The script tests the configured one. Re-check a few days before an interview.
+- **Chat uses paid Claude API credits.** Set a low monthly spend limit in the Claude Console, because the demo logins are public.
 - **Demo logins are in this public repo**, so anyone with the URL can sign in. Run `docker compose stop` between demos.
 - Oracle can reclaim idle free VMs, so check that it is still running before an interview.
 

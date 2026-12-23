@@ -29,21 +29,18 @@ if [ ! -f .env ]; then
   [ -n "$PUBLIC_IP" ] && DEFAULT_HOST="${PUBLIC_IP//./-}.sslip.io"
 
   echo "Creating .env (Enter accepts the default)"
-  read -rsp "OPENCODE_API_KEY (hidden): " ZEN_KEY; echo
-  read -rp "OPENCODE_CHAT_MODEL [deepseek-v4.1-flash-free]: " ZEN_MODEL
-  ZEN_MODEL=${ZEN_MODEL:-deepseek-v4.1-flash-free}
+  read -rsp "ANTHROPIC_API_KEY (hidden): " CLAUDE_KEY; echo
   read -rp "Public hostname, no https:// [$DEFAULT_HOST]: " HOST
   HOST=${HOST:-$DEFAULT_HOST}
-  [ -n "$ZEN_KEY" ] && [ -n "$HOST" ] || { echo "error: API key and hostname are required"; exit 1; }
+  [ -n "$CLAUDE_KEY" ] && [ -n "$HOST" ] || { echo "error: API key and hostname are required"; exit 1; }
 
   (umask 077; cat > .env <<ENV
 # Plain "docker compose ..." on this VM includes the HTTPS overlay
 COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
 
-# OpenCode Zen — powers chat in the demo (no local chat model needed)
-OPENCODE_API_KEY=$ZEN_KEY
-OPENCODE_CHAT_MODEL=$ZEN_MODEL
-CHAT_SPRING_PROFILES_ACTIVE=docker,opencode
+# Claude API — powers chat in the demo (no local chat model needed)
+ANTHROPIC_API_KEY=$CLAUDE_KEY
+CHAT_SPRING_PROFILES_ACTIVE=docker,claude
 
 # One public origin; Caddy routes by path
 PUBLIC_HOST=$HOST
@@ -64,16 +61,18 @@ BASE="https://$PUBLIC_HOST"
 docker compose config -q || { echo "error: compose config invalid (needs Docker Compose >= 2.24)"; exit 1; }
 
 # ---------------------------------------------------------------- LLM -------
-# Free Zen models get renamed or withdrawn, so check before a long build.
-echo "→ checking chat model $OPENCODE_CHAT_MODEL"
-LLM_CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 \
-  https://opencode.ai/zen/v1/chat/completions \
-  -H "Authorization: Bearer $OPENCODE_API_KEY" -H 'Content-Type: application/json' \
-  -d "{\"model\":\"$OPENCODE_CHAT_MODEL\",\"max_tokens\":16,\"messages\":[{\"role\":\"user\",\"content\":\"Say OK\"}]}" || true)
-if [ "$LLM_CODE" != "200" ]; then
-  echo "WARNING: chat model returned HTTP $LLM_CODE — chat will not work until this is fixed."
-  echo "  Current models: curl -s https://opencode.ai/zen/v1/models | jq -r '.data[].id' | grep free"
-  echo "  Edit OPENCODE_CHAT_MODEL / OPENCODE_API_KEY in .env, then: docker compose up -d chat-service"
+# One tiny billed request, so a bad key or empty balance shows up before a long build.
+: "${ANTHROPIC_API_KEY:?missing from .env}"
+CLAUDE_MODEL=${ANTHROPIC_CHAT_MODEL:-claude-haiku-4-5-20251001}
+echo "→ checking Claude API ($CLAUDE_MODEL)"
+LLM_REPLY=$(curl -sS --max-time 60 -w '\n%{http_code}' https://api.anthropic.com/v1/messages \
+  -H "x-api-key: $ANTHROPIC_API_KEY" -H 'anthropic-version: 2023-06-01' -H 'content-type: application/json' \
+  -d "{\"model\":\"$CLAUDE_MODEL\",\"max_tokens\":16,\"messages\":[{\"role\":\"user\",\"content\":\"Say OK\"}]}" || true)
+if [ "${LLM_REPLY##*$'\n'}" != "200" ]; then
+  echo "error: Claude API check failed:"
+  echo "$LLM_REPLY"
+  echo "Fix ANTHROPIC_API_KEY in .env (or add credits in the Claude Console), then re-run."
+  exit 1
 fi
 
 # ---------------------------------------------------------------- build -----
@@ -98,7 +97,7 @@ done
 docker compose ps --format '{{.Name}}: {{.Status}}'
 
 # ---------------------------------------------------------------- models ----
-echo "→ pulling nomic-embed-text (embeddings only; chat uses Zen)"
+echo "→ pulling nomic-embed-text (embeddings only; chat uses Claude)"
 docker compose exec -T ollama ollama pull nomic-embed-text >/dev/null
 
 # ---------------------------------------------------------------- seed ------
