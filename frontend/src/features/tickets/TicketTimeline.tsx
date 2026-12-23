@@ -16,7 +16,7 @@ function describe(e: TicketEvent, nameOf: (id: string) => string): React.ReactNo
   switch (e.eventType) {
     case 'CREATED':             return <>{who} created the ticket</>
     case 'ESCALATED_FROM_CHAT': return <>Escalated from an AI chat</>
-    case 'ASSIGNED':            return <>{who} assigned it to <span className="font-medium text-fg">{nameOf(e.newValue ?? '')}</span></>
+    case 'ASSIGNED':            return e.changedBy === e.newValue ? <>{who} took the ticket</> : <>{who} assigned it to <span className="font-medium text-fg">{nameOf(e.newValue ?? '')}</span></>
     case 'STATUS_CHANGED':      return (
       <span className="flex flex-wrap items-center gap-1.5">
         {who} changed the status to <StatusBadge status={e.newValue as TicketStatus} />

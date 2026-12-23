@@ -10,7 +10,7 @@ export function AssigneePicker({ ticketId, assigneeId }: { ticketId: string; ass
 
   const options = users.map((u) => ({
     value: u.keycloakId,
-    label: `${u.displayName ?? u.email}${u.keycloakId === user.id ? ' (you)' : ''}`,
+    label: u.keycloakId === user.id ? 'You' : u.displayName ?? u.email,
   }))
   // Keep the current assignee selectable even if their account was deactivated.
   if (assigneeId && !options.some((o) => o.value === assigneeId)) {

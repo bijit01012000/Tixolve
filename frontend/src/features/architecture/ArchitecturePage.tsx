@@ -34,7 +34,7 @@ function SectionAnchorNav() {
   return (
     <nav
       aria-label="Architecture sections"
-      className="hidden xl:flex flex-col gap-0.5 sticky top-20 w-44 flex-shrink-0"
+      className="hidden 2xl:flex flex-col gap-0.5 sticky top-20 w-44 flex-shrink-0"
     >
       <p className="px-3 pb-2 text-[10px] font-mono uppercase tracking-widest text-slate/60">Sections</p>
       {SECTIONS.map(({ id, label }) => (

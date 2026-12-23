@@ -24,7 +24,7 @@ SHAPE=${SHAPE:-VM.Standard.A1.Flex}
 OCPUS=${OCPUS:-2}
 MEMORY_GB=${MEMORY_GB:-12}
 C=$OCI_TENANCY
-NAME=tixolve-demo
+NAME=${NAME:-tixolve-demo}
 
 # Prints an existing OCID, or nothing.
 find_id() {

@@ -298,6 +298,8 @@ public class ChatService {
             if (score > bestScore) { bestScore = score; best = start; }
             if (start + max >= flat.length()) break;
         }
+        if (bestScore == 0) return excerpt(flat, max); // nothing in common: show the beginning
+
         // Matches sit at the end of the first window that contains them all, so
         // move forward until dropping another word would lose a match.
         for (int next = nextWord(flat, best); next > 0 && next + max / 2 < flat.length(); next = nextWord(flat, next)) {

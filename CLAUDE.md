@@ -238,7 +238,7 @@ If I ask for something that contradicts a **[LOCKED]** section above, don't just
 
 ## 15. Commands
 
-No Maven wrapper, no CI workflows, and no automated tests exist yet (`spring-boot-starter-test` + Testcontainers BOM are wired in the root pom, but there are no test classes). Use a system `mvn` (Java 21).
+No Maven wrapper and no CI workflows. The only automated test so far is `RelevantExcerptTest` in chat-service. Use a system `mvn` (Java 21).
 
 ```bash
 # Full stack (Postgres+pgvector, Redis, Keycloak, LocalStack S3, Ollama, Kafka, all services, frontend)
@@ -248,7 +248,7 @@ docker compose -f docker-compose.observability.yml up -d   # optional Prometheus
 
 # Backend (from repo root — modules resolve via the parent pom)
 mvn -pl ticket-service -am clean package -DskipTests
-mvn -pl ticket-service test -Dtest=ClassName#method   # once tests exist
+mvn -pl chat-service test -Dtest=RelevantExcerptTest   # single class; append #method for one test
 mvn -pl ticket-service spring-boot:run -Dspring-boot.run.profiles=local  # run on host against compose infra
 
 # Frontend (frontend/)
@@ -270,6 +270,7 @@ Host ports: gateway 8080 (the only public API port), auth 8081, ticket 8082, kno
 - **Chat LLM provider** is chosen by `CHAT_SPRING_PROFILES_ACTIVE` in `.env`: `docker` (Ollama `tinyllama`, default), `docker,opencode` (OpenCode Zen API), `docker,claude` (Anthropic, opt-in — used for remote demos). Embeddings always use Ollama `nomic-embed-text` (768-dim — must match `embedding-dim` and the pgvector column).
 - **S3 is LocalStack 4.0.3** (compose service still named `minio`, port 9000); `minio-init` creates the bucket. Don't bump the LocalStack tag — 2026.x images exit without a license token.
 - **Dockerfiles build from the repo root context** and copy every module's `pom.xml` so Maven can resolve the reactor; a new module must be added to the root `<modules>` *and* to every Dockerfile's pom-copy list.
+- **`@Transactional` on a method called from the same class does nothing** (the call bypasses the Spring proxy). Async and streaming code in chat-/knowledge-service uses `TransactionTemplate` for this reason.
 - **Outbox** is implemented in ticket-, knowledge- and chat-service (`OutboxEvent` entity + `OutboxEventPoller`); follow that pattern for any new producer.
 - **Gateway routes:** `/api/auth|tickets|knowledge|chat/**` → services; `/ws/**` → notification-service (SockJS/STOMP; query-param token is promoted to a header and stripped by `WebSocketTokenHeaderFilter`). Gateway CORS is a reactive `CorsConfigurationSource` in the security chain (YAML `globalcors` runs after security and breaks preflight).
 - **Public URLs** (`PUBLIC_FRONTEND_URL`, `PUBLIC_GATEWAY_URL`, `PUBLIC_KEYCLOAK_URL`, `CORS_ALLOWED_ORIGINS`) drive Keycloak realm redirect URIs (substituted only at first realm import) and frontend `VITE_*` build args (baked at image build — rebuild the frontend image after changing them). See `docs/DEPLOYMENT.md`; `scripts/deploy-oracle.sh` + `scripts/oracle/cloud-init.yml` deploy the compose stack to an Oracle Cloud VM.

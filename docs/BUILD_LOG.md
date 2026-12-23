@@ -430,3 +430,25 @@ Both verified end-to-end afterward: real Keycloak token → gateway → ticket-s
 **Known issue (cosmetic, dev-only):** `.glow-top` originally used `-webkit-mask-composite`, which hangs Chromium's headless screenshot (frame never stabilizes). Replaced with a plain top-sheen gradient — visually equivalent. Documented in index.css.
 
 **Deviations from plan:** UI direction chosen by user: dark AI-native (option B) rather than light Linear-style; light theme remains a follow-up (CLAUDE.md §10 wants both — tokens are structured to allow a light variant later).
+
+---
+
+## Remote demo + pre-interview hardening (2026-12-24)
+
+First deploy to a remote VM (Oracle Cloud, HTTPS through Caddy), followed by an end-to-end test of every role.
+
+**Reliability bugs fixed**
+- Outbox writes in chat- and knowledge-service were not atomic: `@Transactional` on self-invoked methods is ignored. Now `TransactionTemplate`.
+- Outbox pollers marked events published before Kafka acknowledged them. They now wait for the ack.
+- Notification dedup never fired: `save()` with an assigned ID calls `merge()`, which succeeds silently. Now `INSERT ... ON CONFLICT DO NOTHING`.
+- The gateway cached DNS for 10 minutes, so a restarted service was unreachable until the entry expired. Now 5 seconds.
+- The `claude` Spring profile could not start without an OpenAI key.
+
+**Access and API bugs fixed**
+- Users could read other people's tickets and conversations by ID.
+- Missing roles and malformed input returned 500; now 403 and 400. Page size is capped at 100.
+- Uploads are checked for real PDF content, and PDFs without text fail with a clear message.
+
+**Known gaps**
+- Assigning a ticket does not send a notification (no Kafka topic carries it).
+- Notifications are stored but have no read API, so the list is empty after a page reload.
