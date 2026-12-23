@@ -105,6 +105,7 @@ export function KnowledgePage() {
 
                 <span className="font-mono text-data text-slate">
                   {doc.status === 'COMPLETED' ? doc.chunkCount : '—'}
+                  <span className="sm:hidden"> chunks</span>
                 </span>
 
                 <span className="font-mono text-caption text-slate">

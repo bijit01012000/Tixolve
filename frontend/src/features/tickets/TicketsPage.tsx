@@ -117,13 +117,12 @@ export function TicketsPage() {
         {!isLoading && !isError && (data?.content.length ?? 0) > 0 && (
           <>
             {/* Desktop table */}
-            <div className="hidden sm:block" role="table" aria-label="Tickets">
+            <div className="hidden sm:block">
               <div
-                role="row"
                 className="grid grid-cols-[100px_1fr_120px_84px_110px_24px] gap-4 px-6 py-2.5 border-b border-hairline"
               >
                 {['ID', 'Subject', 'Status', 'Priority', 'Created', ''].map((h, i) => (
-                  <span key={i} role="columnheader" className="text-caption font-medium text-slate">
+                  <span key={i} className="text-caption font-medium text-slate">
                     {h}
                   </span>
                 ))}
@@ -132,18 +131,17 @@ export function TicketsPage() {
                 <Link
                   key={ticket.id}
                   to={`/tickets/${ticket.id}`}
-                  role="row"
                   className="grid grid-cols-[100px_1fr_120px_84px_110px_24px] gap-4 px-6 py-3 border-b border-hairline items-center hover:bg-teal/5 transition-colors duration-100 group"
                   aria-label={`Ticket ${formatId(ticket.id)}: ${ticket.subject}`}
                 >
-                  <span role="cell" className="font-mono text-data text-slate">{formatId(ticket.id)}</span>
-                  <span role="cell" className="text-body text-fg font-medium truncate">{ticket.subject}</span>
-                  <span role="cell"><StatusBadge status={ticket.status} /></span>
-                  <span role="cell"><PriorityBadge priority={ticket.priority} /></span>
-                  <span role="cell" className="text-caption text-slate font-mono">
+                  <span className="font-mono text-data text-slate">{formatId(ticket.id)}</span>
+                  <span className="text-body text-fg font-medium truncate">{ticket.subject}</span>
+                  <span><StatusBadge status={ticket.status} /></span>
+                  <span><PriorityBadge priority={ticket.priority} /></span>
+                  <span className="text-caption text-slate font-mono">
                     {format(parseISO(ticket.createdAt), 'MMM d, yyyy')}
                   </span>
-                  <span role="cell" className="opacity-0 group-hover:opacity-100 transition-opacity">
+                  <span className="opacity-0 group-hover:opacity-100 transition-opacity">
                     <ChevronRight size={16} className="text-slate" aria-hidden="true" />
                   </span>
                 </Link>
