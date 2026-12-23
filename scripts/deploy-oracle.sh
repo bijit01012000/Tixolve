@@ -63,7 +63,7 @@ docker compose config -q || { echo "error: compose config invalid (needs Docker 
 # ---------------------------------------------------------------- LLM -------
 # One tiny billed request, so a bad key or empty balance shows up before a long build.
 : "${ANTHROPIC_API_KEY:?missing from .env}"
-CLAUDE_MODEL=${ANTHROPIC_CHAT_MODEL:-claude-haiku-4-5-20251001}
+CLAUDE_MODEL=${ANTHROPIC_CHAT_MODEL:-claude-haiku-5-5}
 echo "→ checking Claude API ($CLAUDE_MODEL)"
 LLM_REPLY=$(curl -sS --max-time 60 -w '\n%{http_code}' https://api.anthropic.com/v1/messages \
   -H "x-api-key: $ANTHROPIC_API_KEY" -H 'anthropic-version: 2023-06-01' -H 'content-type: application/json' \
@@ -101,7 +101,7 @@ echo "→ pulling nomic-embed-text (embeddings only; chat uses Claude)"
 docker compose exec -T ollama ollama pull nomic-embed-text >/dev/null
 
 # ---------------------------------------------------------------- seed ------
-if [ "$FIRST_RUN" = yes ]; then
+if [ "${SEED:-$FIRST_RUN}" = yes ]; then
   echo "→ seeding demo tickets"
   ./scripts/reseed-demo-data.sh | tail -7
 else

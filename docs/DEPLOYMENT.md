@@ -66,16 +66,15 @@ Your Mac builds **arm64** images (Apple Silicon). Match the target:
 ### Oracle Cloud Always Free (ARM)
 The A1 allowance was reportedly halved in June 2026 to **2 OCPU / 12GB**. Check the current limit in the console before sizing the VM. The stack is estimated (not measured) to need 6-8GB.
 
-1. Create an Ubuntu `VM.Standard.A1.Flex` instance (2 OCPU / 12GB, public IPv4, your SSH key). Under advanced options, paste `scripts/oracle/cloud-init.yml` as the cloud-init script.
-2. VNIC -> subnet -> Security List: add ingress rules for **TCP 80 and 443** from `0.0.0.0/0`. The certificate check comes from the internet, so do not limit port 80 to your own IP.
-3. SSH in as `ubuntu` and run:
+1. Open **Cloud Shell** in the OCI console and run `scripts/oracle/create-vm.sh` (usage is in its header). It creates the network, opens ports 22/80/443, creates the VM with `cloud-init.yml`, retries if free ARM capacity is full, and prints the public IP.
+2. SSH in as `ubuntu` and run:
    ```bash
    cloud-init status --wait
    git clone https://github.com/bijit01012000/Tixolve.git tixolve && cd tixolve
    ./scripts/deploy-oracle.sh
    ```
    Press Enter at the hostname prompt to use a free `<ip>.sslip.io` name, or enter your own domain pointing at the VM.
-4. Demo per section 4.
+3. Demo per section 4.
 
 - **Changing the hostname** needs a fresh realm import: `docker compose down -v`, delete `.env`, re-run. This deletes all demo data.
 - **Chat uses paid Claude API credits.** Set a low monthly spend limit in the Claude Console, because the demo logins are public.

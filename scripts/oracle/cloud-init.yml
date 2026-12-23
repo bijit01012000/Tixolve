@@ -8,7 +8,7 @@
 #   1. Installs Docker Engine + compose plugin (official Docker repo, arm64)
 #   2. Fixes Oracle's infamous default iptables REJECT-all rule so the demo
 #      ports (80 / 443, both served by Caddy) answer externally.
-#      (The OCI Security List must ALSO allow them — it cannot be done from
+#      (The OCI Security List must ALSO allow them - it cannot be done from
 #      inside the VM.)
 #   3. Adds 4GB of swap as headroom for image builds (the VM has 12GB RAM).
 #   4. Prints next steps.

@@ -140,9 +140,11 @@ spring:
       api-key: ${ANTHROPIC_API_KEY}
       chat:
         options:
-          model: ${ANTHROPIC_CHAT_MODEL:claude-haiku-4-5-20251001}
-          temperature: 0.2
-          max-tokens: 1024
+          model: ${ANTHROPIC_CHAT_MODEL:claude-haiku-5-5}
+          # Haiku 5.5 rejects any non-default temperature, so this must stay 1.0.
+          temperature: 1.0
+          # Includes the model's thinking tokens, not just the visible answer.
+          max-tokens: 4096
 
 ---
 # opencode profile — swap chat to OpenCode Zen (OpenAI-compatible model gateway)
